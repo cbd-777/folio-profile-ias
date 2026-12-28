@@ -1361,6 +1361,18 @@ const CYRA_CSS = `
   transform: translateZ(0);
 }
 
+.cyra-exp-sticky-content {
+  position: sticky;
+  top: calc(40dvh - var(--cyra-tab-overlap));
+  z-index: 10;
+  width: 100%;
+  height: calc(60dvh + var(--cyra-tab-overlap));
+  margin-bottom: calc(-60dvh - var(--cyra-tab-overlap));
+  overflow: visible;
+  pointer-events: none;
+  transform: translateZ(0);
+}
+
 .cyra-exp-sticky-outline {
   position: sticky;
   top: calc(40dvh - var(--cyra-tab-overlap));
@@ -1373,6 +1385,13 @@ const CYRA_CSS = `
   transform: translateZ(0);
 }
 
+.cyra-exp-scroll-spacer {
+  position: relative;
+  width: 100%;
+  min-height: calc(60dvh + var(--cyra-tab-overlap));
+  pointer-events: none;
+}
+
 .cyra-exp-flip {
   position: relative;
   width: 100%;
@@ -1381,14 +1400,14 @@ const CYRA_CSS = `
   transform: scaleX(-1);
 }
 
-.cyra-exp-bg-frame {
+.cyra-exp-bg-frame,
+.cyra-exp-content-frame {
   position: absolute;
   top: 0;
   bottom: 0;
   left: -21.8364%;
   width: 144.2025%;
   overflow: hidden;
-  background-color: #050608;
   -webkit-mask-repeat: no-repeat, no-repeat;
   mask-repeat: no-repeat, no-repeat;
   -webkit-mask-size: 100% auto, 70.6735% 100%;
@@ -1399,8 +1418,18 @@ const CYRA_CSS = `
   mask-position:
     0% var(--exp-mask-y, -4.5%),
     45.4418% var(--exp-mask-fill-y, 85%);
+  -webkit-mask-mode: alpha, alpha;
+  mask-mode: alpha, alpha;
   -webkit-mask-composite: source-over;
   mask-composite: add;
+}
+
+.cyra-exp-bg-frame {
+  background-color: #050608;
+}
+
+.cyra-exp-content-frame {
+  background-color: transparent;
 }
 
 .cyra-exp-bg-align {
@@ -1449,29 +1478,11 @@ const CYRA_CSS = `
   background: rgba(0, 0, 0, 0.34);
 }
 
-.cyra-exp-scroll-layer {
+.cyra-exp-track-wrap {
   position: relative;
-  z-index: 10;
   width: 100%;
-  overflow: clip;
-  transform: scaleX(-1);
-  -webkit-mask-repeat: no-repeat, no-repeat;
-  mask-repeat: no-repeat, no-repeat;
-  -webkit-mask-size: 144.2025% auto, 99.26% 100%;
-  mask-size: 144.2025% auto, 99.26% 100%;
-  -webkit-mask-position:
-    49.4008% var(--exp-scroll-mask-y, -4.5%),
-    0 var(--exp-scroll-mask-fill-y, 122.6%);
-  mask-position:
-    49.4008% var(--exp-scroll-mask-y, -4.5%),
-    0 var(--exp-scroll-mask-fill-y, 122.6%);
-  -webkit-mask-composite: source-over;
-  mask-composite: add;
-}
-
-.cyra-exp-scroll-unflip {
-  width: 100%;
-  transform: scaleX(-1);
+  will-change: transform;
+  pointer-events: auto;
 }
 
 .cyra-exp-track {
@@ -1596,17 +1607,20 @@ const CYRA_CSS = `
   }
 
   .cyra-exp-sticky-bg,
+  .cyra-exp-sticky-content,
   .cyra-exp-sticky-outline {
     top: 0;
     height: 100dvh;
     margin-bottom: -100dvh;
   }
 
+  .cyra-exp-scroll-spacer {
+    min-height: 100dvh;
+  }
+
   .cyra-exp-flip,
   .cyra-exp-bg-unflip,
-  .cyra-exp-outline-stage,
-  .cyra-exp-scroll-layer,
-  .cyra-exp-scroll-unflip {
+  .cyra-exp-outline-stage {
     transform: none;
   }
 
@@ -1937,23 +1951,42 @@ const CYRA_CSS = `
   min-height: 100dvh;
   margin-top: -100dvh;
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  justify-content: center;
+  justify-content: stretch;
+  padding: 0;
+  background: transparent;
+  color: #f983b1;
+  box-sizing: border-box;
+  overflow: visible;
+}
+
+.cyra-framer-footer-holder--empty {
   padding:
     max(clamp(20px, 4dvh, 42px), env(safe-area-inset-top))
     max(clamp(20px, 4vw, 56px), env(safe-area-inset-right))
     max(clamp(20px, 4dvh, 42px), env(safe-area-inset-bottom))
     max(clamp(20px, 4vw, 56px), env(safe-area-inset-left));
   background: radial-gradient(circle at 50% 35%, #163249 0%, #0c2131 68%, #081824 100%);
-  color: #f983b1;
-  box-sizing: border-box;
 }
 
 .cyra-framer-footer-slot-inner {
+  position: relative;
+  flex: 1 1 auto;
   width: 100%;
+  min-height: 100dvh;
   display: flex;
+  flex-direction: column;
   align-items: stretch;
-  justify-content: center;
+  justify-content: stretch;
+}
+
+.cyra-framer-footer-slot-inner > * {
+  flex: 1 1 auto !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  min-height: 100% !important;
+  max-width: none !important;
 }
 
 .cyra-framer-footer-frame {
@@ -2971,12 +3004,11 @@ function ExperienceTimeline({
     >
 }) {
     const bgFrameRef = useRef<HTMLDivElement>(null)
+    const contentFrameRef = useRef<HTMLDivElement>(null)
     const bgWrapRef = useRef<HTMLDivElement>(null)
-    const scrollLayerRef = useRef<HTMLDivElement>(null)
-    const maskMetricsRef = useRef<{ topOffset: number; fillStart: number }>({
-        topOffset: 0,
-        fillStart: 0,
-    })
+    const trackWrapRef = useRef<HTMLDivElement>(null)
+    const trackRef = useRef<HTMLDivElement>(null)
+    const spacerRef = useRef<HTMLDivElement>(null)
     const itemRefs = useRef<(HTMLDivElement | null)[]>([])
     const yearLabelRefs = useRef<(HTMLSpanElement | null)[]>([])
     const lineSegRefs = useRef<(HTMLSpanElement | null)[]>([])
@@ -2991,27 +3023,22 @@ function ExperienceTimeline({
             if (wFrame <= 0) return
             const topOffsetPx = -wFrame * (154 / 4900)
             const fillStartPx = wFrame * (4166 / 4900) - 2
-            maskMetricsRef.current = {
-                topOffset: topOffsetPx,
-                fillStart: fillStartPx,
+            const topVal = `${topOffsetPx.toFixed(2)}px`
+            const fillVal = `${fillStartPx.toFixed(2)}px`
+            frame.style.setProperty("--exp-mask-y", topVal)
+            frame.style.setProperty("--exp-mask-fill-y", fillVal)
+            if (contentFrameRef.current) {
+                contentFrameRef.current.style.setProperty("--exp-mask-y", topVal)
+                contentFrameRef.current.style.setProperty(
+                    "--exp-mask-fill-y",
+                    fillVal
+                )
             }
-            frame.style.setProperty("--exp-mask-y", `${topOffsetPx.toFixed(2)}px`)
-            frame.style.setProperty(
-                "--exp-mask-fill-y",
-                `${fillStartPx.toFixed(2)}px`
-            )
-            if (scrollLayerRef.current) {
-                const scrollTop =
-                    scrollLayerRef.current.getBoundingClientRect().top
-                const deltaY = frame.getBoundingClientRect().top - scrollTop
-                scrollLayerRef.current.style.setProperty(
-                    "--exp-scroll-mask-y",
-                    `${(topOffsetPx + deltaY).toFixed(2)}px`
-                )
-                scrollLayerRef.current.style.setProperty(
-                    "--exp-scroll-mask-fill-y",
-                    `${(fillStartPx + deltaY).toFixed(2)}px`
-                )
+            if (trackRef.current && spacerRef.current) {
+                const trackH = trackRef.current.offsetHeight
+                if (trackH > 0) {
+                    spacerRef.current.style.height = `${Math.ceil(trackH)}px`
+                }
             }
         }
 
@@ -3020,6 +3047,7 @@ function ExperienceTimeline({
         if (typeof ResizeObserver !== "undefined") {
             ro = new ResizeObserver(updateMaskMetrics)
             ro.observe(frame)
+            if (trackRef.current) ro.observe(trackRef.current)
         }
         window.addEventListener("resize", updateMaskMetrics, { passive: true })
         return () => {
@@ -3059,8 +3087,8 @@ function ExperienceTimeline({
             const bgFrameTop = bgFrameRef.current
                 ? bgFrameRef.current.getBoundingClientRect().top
                 : 0
-            const scrollLayerTop = scrollLayerRef.current
-                ? scrollLayerRef.current.getBoundingClientRect().top
+            const spacerTop = spacerRef.current
+                ? spacerRef.current.getBoundingClientRect().top
                 : bgFrameTop
 
             const itemTargets = itemRefs.current.map((el) => {
@@ -3120,17 +3148,9 @@ function ExperienceTimeline({
             if (bgWrapRef.current) {
                 bgWrapRef.current.style.transform = `translate3d(0, ${(-bgFrameTop).toFixed(2)}px, 0)`
             }
-            if (scrollLayerRef.current) {
-                const deltaY = bgFrameTop - scrollLayerTop
-                const { topOffset, fillStart } = maskMetricsRef.current
-                scrollLayerRef.current.style.setProperty(
-                    "--exp-scroll-mask-y",
-                    `${(topOffset + deltaY).toFixed(2)}px`
-                )
-                scrollLayerRef.current.style.setProperty(
-                    "--exp-scroll-mask-fill-y",
-                    `${(fillStart + deltaY).toFixed(2)}px`
-                )
+            if (trackWrapRef.current) {
+                const offsetY = spacerTop - bgFrameTop
+                trackWrapRef.current.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`
             }
 
             itemRefs.current.forEach((el, i) => {
@@ -3213,32 +3233,24 @@ function ExperienceTimeline({
             }
         }
 
-        const syncStickyMaskNow = () => {
+        const syncStickyPositionNow = () => {
             const bgFrameTop = bgFrameRef.current
                 ? bgFrameRef.current.getBoundingClientRect().top
                 : 0
-            const scrollLayerTop = scrollLayerRef.current
-                ? scrollLayerRef.current.getBoundingClientRect().top
+            const spacerTop = spacerRef.current
+                ? spacerRef.current.getBoundingClientRect().top
                 : bgFrameTop
             if (bgWrapRef.current) {
                 bgWrapRef.current.style.transform = `translate3d(0, ${(-bgFrameTop).toFixed(2)}px, 0)`
             }
-            if (scrollLayerRef.current) {
-                const deltaY = bgFrameTop - scrollLayerTop
-                const { topOffset, fillStart } = maskMetricsRef.current
-                scrollLayerRef.current.style.setProperty(
-                    "--exp-scroll-mask-y",
-                    `${(topOffset + deltaY).toFixed(2)}px`
-                )
-                scrollLayerRef.current.style.setProperty(
-                    "--exp-scroll-mask-fill-y",
-                    `${(fillStart + deltaY).toFixed(2)}px`
-                )
+            if (trackWrapRef.current) {
+                const offsetY = spacerTop - bgFrameTop
+                trackWrapRef.current.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`
             }
         }
 
         const schedule = () => {
-            syncStickyMaskNow()
+            syncStickyPositionNow()
             if (!rafId) {
                 rafId = window.requestAnimationFrame(tick)
             }
@@ -3246,6 +3258,10 @@ function ExperienceTimeline({
 
         tick()
         window.addEventListener("scroll", schedule, { passive: true })
+        document.addEventListener("scroll", schedule, {
+            capture: true,
+            passive: true,
+        })
         window.addEventListener("resize", schedule, { passive: true })
         window.visualViewport?.addEventListener("resize", schedule, {
             passive: true,
@@ -3254,6 +3270,7 @@ function ExperienceTimeline({
         return () => {
             if (rafId) window.cancelAnimationFrame(rafId)
             window.removeEventListener("scroll", schedule)
+            document.removeEventListener("scroll", schedule, { capture: true })
             window.removeEventListener("resize", schedule)
             window.visualViewport?.removeEventListener("resize", schedule)
             portraitQuery.removeEventListener("change", schedule)
@@ -3307,16 +3324,26 @@ function ExperienceTimeline({
                 </div>
             </div>
 
-            <div
-                ref={scrollLayerRef}
-                className="cyra-exp-scroll-layer"
-                style={{
-                    WebkitMaskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
-                    maskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
-                }}
-            >
-                <div className="cyra-exp-scroll-unflip">
-                    <div className="cyra-exp-track">
+            <div className="cyra-exp-sticky-content">
+                <div className="cyra-exp-flip">
+                    <div
+                        ref={contentFrameRef}
+                        className="cyra-exp-content-frame"
+                        style={{
+                            WebkitMaskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
+                            maskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
+                        }}
+                    >
+                        <div className="cyra-exp-bg-align">
+                            <div className="cyra-exp-bg-unflip">
+                                <div
+                                    ref={trackWrapRef}
+                                    className="cyra-exp-track-wrap"
+                                >
+                                    <div
+                                        ref={trackRef}
+                                        className="cyra-exp-track"
+                                    >
                         <div className="cyra-tl-cap-row" aria-hidden="true">
                             <div className="cyra-tl-rail">
                                 <span
@@ -3439,9 +3466,19 @@ function ExperienceTimeline({
                             </div>
                             <div />
                         </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
                     </div>
                 </div>
             </div>
+
+            <div
+                ref={spacerRef}
+                className="cyra-exp-scroll-spacer"
+                aria-hidden="true"
+            />
         </div>
     )
 }
@@ -3654,7 +3691,7 @@ function FramerFooterHolder({
             }}
             id="footer-section"
             data-framer-component-holder="footer"
-            className="cyra-framer-footer-holder"
+            className={`cyra-framer-footer-holder${slotted ? "" : " cyra-framer-footer-holder--empty"}`}
             aria-label="Footer component holder for Framer"
         >
             {slotted ? (

@@ -43,17 +43,17 @@ export function ExperienceTimeline({
   yearLabelAnchorRefs,
 }: ExperienceTimelineProps) {
   const bgFrameRef = useRef<HTMLDivElement>(null);
+  const contentFrameRef = useRef<HTMLDivElement>(null);
   const bgWrapRef = useRef<HTMLDivElement>(null);
-  const scrollLayerRef = useRef<HTMLDivElement>(null);
-  const maskMetricsRef = useRef<{topOffset: number; fillStart: number}>({
-    topOffset: 0,
-    fillStart: 0,
-  });
+  const trackWrapRef = useRef<HTMLDivElement>(null);
+  const trackRef = useRef<HTMLDivElement>(null);
+  const spacerRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLDivElement | null)[]>([]);
   const yearLabelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const lineSegRefs = useRef<(HTMLSpanElement | null)[]>([]);
 
   // Keep Card 3's folder-mask cap aligned at exact source y=154..800 regardless of viewport height
+  // on both the sticky backdrop frame and the sticky timeline content frame.
   useEffect(() => {
     const frame = bgFrameRef.current;
     if (!frame) return;
@@ -63,26 +63,26 @@ export function ExperienceTimeline({
       if (wFrame <= 0) return;
       const topOffsetPx = -wFrame * (154 / 4900);
       const fillStartPx = wFrame * (4166 / 4900) - 2;
-      maskMetricsRef.current = {topOffset: topOffsetPx, fillStart: fillStartPx};
-      frame.style.setProperty('--exp-mask-y', `${topOffsetPx.toFixed(2)}px`);
-      frame.style.setProperty('--exp-mask-fill-y', `${fillStartPx.toFixed(2)}px`);
-      if (scrollLayerRef.current) {
-        const scrollTop = scrollLayerRef.current.getBoundingClientRect().top;
-        const deltaY = frame.getBoundingClientRect().top - scrollTop;
-        scrollLayerRef.current.style.setProperty(
-          '--exp-scroll-mask-y',
-          `${(topOffsetPx + deltaY).toFixed(2)}px`,
-        );
-        scrollLayerRef.current.style.setProperty(
-          '--exp-scroll-mask-fill-y',
-          `${(fillStartPx + deltaY).toFixed(2)}px`,
-        );
+      const topVal = `${topOffsetPx.toFixed(2)}px`;
+      const fillVal = `${fillStartPx.toFixed(2)}px`;
+      frame.style.setProperty('--exp-mask-y', topVal);
+      frame.style.setProperty('--exp-mask-fill-y', fillVal);
+      if (contentFrameRef.current) {
+        contentFrameRef.current.style.setProperty('--exp-mask-y', topVal);
+        contentFrameRef.current.style.setProperty('--exp-mask-fill-y', fillVal);
+      }
+      if (trackRef.current && spacerRef.current) {
+        const trackH = trackRef.current.offsetHeight;
+        if (trackH > 0) {
+          spacerRef.current.style.height = `${Math.ceil(trackH)}px`;
+        }
       }
     };
 
     updateMaskMetrics();
     const ro = new ResizeObserver(updateMaskMetrics);
     ro.observe(frame);
+    if (trackRef.current) ro.observe(trackRef.current);
     window.addEventListener('resize', updateMaskMetrics, {passive: true});
     return () => {
       ro.disconnect();
@@ -117,8 +117,8 @@ export function ExperienceTimeline({
       const bgFrameTop = bgFrameRef.current
         ? bgFrameRef.current.getBoundingClientRect().top
         : 0;
-      const scrollLayerTop = scrollLayerRef.current
-        ? scrollLayerRef.current.getBoundingClientRect().top
+      const spacerTop = spacerRef.current
+        ? spacerRef.current.getBoundingClientRect().top
         : bgFrameTop;
 
       const itemTargets = itemRefs.current.map((el) => {
@@ -160,22 +160,14 @@ export function ExperienceTimeline({
 
       // === BATCHED WRITES ===
       // Lock the blurred backdrop image to viewport y = 0 so its split edge aligns
-      // seamlessly with the left 40% / top 40dvh Hero portrait, and lock the
-      // scroll layer's folder mask vertically to the sticky folder window.
+      // seamlessly with the left 40% / top 40dvh Hero portrait, and scroll the
+      // timeline track inside the stationary sticky folder mask.
       if (bgWrapRef.current) {
         bgWrapRef.current.style.transform = `translate3d(0, ${(-bgFrameTop).toFixed(2)}px, 0)`;
       }
-      if (scrollLayerRef.current) {
-        const deltaY = bgFrameTop - scrollLayerTop;
-        const {topOffset, fillStart} = maskMetricsRef.current;
-        scrollLayerRef.current.style.setProperty(
-          '--exp-scroll-mask-y',
-          `${(topOffset + deltaY).toFixed(2)}px`,
-        );
-        scrollLayerRef.current.style.setProperty(
-          '--exp-scroll-mask-fill-y',
-          `${(fillStart + deltaY).toFixed(2)}px`,
-        );
+      if (trackWrapRef.current) {
+        const offsetY = spacerTop - bgFrameTop;
+        trackWrapRef.current.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
       }
 
       itemRefs.current.forEach((el, i) => {
@@ -243,32 +235,24 @@ export function ExperienceTimeline({
       }
     };
 
-    const syncStickyMaskNow = () => {
+    const syncStickyPositionNow = () => {
       const bgFrameTop = bgFrameRef.current
         ? bgFrameRef.current.getBoundingClientRect().top
         : 0;
-      const scrollLayerTop = scrollLayerRef.current
-        ? scrollLayerRef.current.getBoundingClientRect().top
+      const spacerTop = spacerRef.current
+        ? spacerRef.current.getBoundingClientRect().top
         : bgFrameTop;
       if (bgWrapRef.current) {
         bgWrapRef.current.style.transform = `translate3d(0, ${(-bgFrameTop).toFixed(2)}px, 0)`;
       }
-      if (scrollLayerRef.current) {
-        const deltaY = bgFrameTop - scrollLayerTop;
-        const {topOffset, fillStart} = maskMetricsRef.current;
-        scrollLayerRef.current.style.setProperty(
-          '--exp-scroll-mask-y',
-          `${(topOffset + deltaY).toFixed(2)}px`,
-        );
-        scrollLayerRef.current.style.setProperty(
-          '--exp-scroll-mask-fill-y',
-          `${(fillStart + deltaY).toFixed(2)}px`,
-        );
+      if (trackWrapRef.current) {
+        const offsetY = spacerTop - bgFrameTop;
+        trackWrapRef.current.style.transform = `translate3d(0, ${offsetY.toFixed(2)}px, 0)`;
       }
     };
 
     const schedule = () => {
-      syncStickyMaskNow();
+      syncStickyPositionNow();
       if (!rafId) {
         rafId = window.requestAnimationFrame(tick);
       }
@@ -276,12 +260,14 @@ export function ExperienceTimeline({
 
     tick();
     window.addEventListener('scroll', schedule, {passive: true});
+    document.addEventListener('scroll', schedule, {capture: true, passive: true});
     window.addEventListener('resize', schedule, {passive: true});
     window.visualViewport?.addEventListener('resize', schedule, {passive: true});
     portraitQuery.addEventListener('change', schedule);
     return () => {
       if (rafId) window.cancelAnimationFrame(rafId);
       window.removeEventListener('scroll', schedule);
+      document.removeEventListener('scroll', schedule, {capture: true});
       window.removeEventListener('resize', schedule);
       window.visualViewport?.removeEventListener('resize', schedule);
       portraitQuery.removeEventListener('change', schedule);
@@ -337,17 +323,21 @@ export function ExperienceTimeline({
         </div>
       </div>
 
-      {/* Scrolling timeline content masked strictly inside Card 3's folder shape */}
-      <div
-        ref={scrollLayerRef}
-        className="cyra-exp-scroll-layer relative z-10 w-full"
-        style={{
-          WebkitMaskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
-          maskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
-        }}
-      >
-        <div className="cyra-exp-scroll-unflip">
-          <div className="cyra-exp-track">
+      {/* Sticky timeline content masked strictly inside the exact same card_2_shape.png contour */}
+      <div className="cyra-exp-sticky-content">
+        <div className="cyra-exp-flip">
+          <div
+            ref={contentFrameRef}
+            className="cyra-exp-content-frame"
+            style={{
+              WebkitMaskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
+              maskImage: `url("${CARD_SHAPE_MASKS.card2}"), linear-gradient(#000, #000)`,
+            }}
+          >
+            <div className="cyra-exp-bg-align">
+              <div className="cyra-exp-bg-unflip">
+                <div ref={trackWrapRef} className="cyra-exp-track-wrap">
+                  <div ref={trackRef} className="cyra-exp-track">
           {/* Opening top cap line */}
           <div className="cyra-tl-cap-row" aria-hidden="true">
             <div className="cyra-tl-rail">
@@ -477,10 +467,17 @@ export function ExperienceTimeline({
               />
               </div>
               <div />
+                  </div>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
+      </div>
+
+      {/* Normal-flow spacer giving Card 3 its exact scroll travel height */}
+      <div ref={spacerRef} className="cyra-exp-scroll-spacer" aria-hidden="true" />
     </div>
   );
 }

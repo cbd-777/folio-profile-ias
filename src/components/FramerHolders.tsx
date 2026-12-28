@@ -53,10 +53,12 @@ export function FramerFooterHolder({sectionRef, children}: FramerFooterHolderPro
       }}
       id="footer-section"
       data-framer-component-holder="footer"
-      className="cyra-framer-footer-holder"
+      className={`cyra-framer-footer-holder${children ? '' : ' cyra-framer-footer-holder--empty'}`}
       aria-label="Footer component holder for Framer"
     >
-      {children ?? (
+      {children ? (
+        <div className="cyra-framer-footer-slot-inner">{children}</div>
+      ) : (
         <div className="cyra-framer-footer-frame">
           <span className="cyra-framer-corner cyra-framer-corner--tl" aria-hidden="true" />
           <span className="cyra-framer-corner cyra-framer-corner--tr" aria-hidden="true" />
