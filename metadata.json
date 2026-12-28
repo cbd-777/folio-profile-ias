@@ -1,0 +1,6 @@
+{
+  "name": "CYRA — In Profile",
+  "description": "Responsive split-screen editorial profile showcasing Cyra's work across film, photography, and design with stacked sticky cards.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

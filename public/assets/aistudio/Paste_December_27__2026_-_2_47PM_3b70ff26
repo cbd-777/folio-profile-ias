@@ -1,0 +1,1454 @@
+import { useEffect, useRef } from "react"
+
+const FRONT_SRC =
+    "https://res.cloudinary.com/vlxvyibq/image/upload/v1798064439/footer_bg_og.png"
+const BACK_SRC =
+    "https://res.cloudinary.com/vlxvyibq/image/upload/v1798066855/footer_bg_drawn.png"
+const SCRIBBLY_SRC =
+    "https://res.cloudinary.com/vlxvyibq/image/upload/v1798065134/CYRA_scribbly.png"
+const OUTLINE_SRC =
+    "https://res.cloudinary.com/vlxvyibq/image/upload/v1798065132/CYRA_outline.png"
+
+const STAMP_LIFE_MS = 1100
+const AUTO_WANDER_IDLE_MS = 2500
+const HOVER_HOLD_MS = 800
+const CADENCE_MS = 220
+
+type LogoState = "normal" | "scribble" | "outline"
+
+interface StampLobe {
+    dx: number
+    dy: number
+    r: number
+}
+
+interface Stamp {
+    x: number
+    y: number
+    t: number
+    lobes: StampLobe[]
+}
+
+function detectMobile(): boolean {
+    if (typeof window === "undefined") return false
+    const mm = window.matchMedia
+    const noHoverOrCoarse = mm
+        ? mm("(hover: none), (pointer: coarse)").matches
+        : false
+    const mobileUA =
+        /Android|iPhone|iPad|iPod|Mobile|webOS|BlackBerry|IEMobile|Opera Mini/i.test(
+            navigator.userAgent || ""
+        )
+    const narrowScreen = window.screen ? window.screen.width <= 1024 : false
+    return noHoverOrCoarse || mobileUA || narrowScreen
+}
+
+const FRAMER_CSS = `
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&family=IBM+Plex+Mono:wght@400;700&display=swap');
+
+.cyra-hero {
+  --cyra-accent: #198EC6;
+  --cyra-hover: #8ABBD3;
+  --cyra-scribbly: url("https://res.cloudinary.com/vlxvyibq/image/upload/v1798065134/CYRA_scribbly.png");
+  --cyra-outline: url("https://res.cloudinary.com/vlxvyibq/image/upload/v1798065132/CYRA_outline.png");
+  --cyra-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --cyra-sans: 'Google Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+  --cyra-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100%;
+  background: transparent;
+  overflow: hidden;
+  font-family: var(--cyra-sans);
+  box-sizing: border-box;
+}
+
+.cyra-hero *, .cyra-hero *::before, .cyra-hero *::after {
+  box-sizing: border-box;
+}
+
+.cyra-hero .brush-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: none;
+}
+
+.cyra-hero .brush-stage canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.7s ease-out;
+}
+
+.cyra-hero .brush-stage canvas.ready {
+  opacity: 1;
+}
+
+.cyra-hero .brush-cursor {
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 40;
+  width: 14px;
+  height: 14px;
+  margin: -7px 0 0 -7px;
+  border-radius: 50%;
+  background: #ffffff;
+  mix-blend-mode: difference;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease, width 0.2s var(--cyra-spring), height 0.2s var(--cyra-spring), margin 0.2s var(--cyra-spring);
+  will-change: transform;
+}
+
+.cyra-hero .brush-cursor.is-hovering {
+  width: 22px;
+  height: 22px;
+  margin: -11px 0 0 -11px;
+}
+
+.cyra-hero .cyra-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  padding: clamp(16px, 4vh, 36px) clamp(16px, 5vw, 72px) clamp(20px, 4.5vh, 42px);
+  pointer-events: none;
+}
+
+.cyra-hero .cyra-footer-inner {
+  width: 100%;
+  max-width: 1180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: clamp(24px, 5vh, 52px);
+}
+
+.cyra-hero .cyra-top-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(24px, 4.5vw, 56px);
+}
+
+.cyra-hero .cyra-top-link {
+  display: inline-block;
+  font-family: var(--cyra-mono);
+  font-size: clamp(15px, 1.55vw, 22px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  text-decoration: none;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: none;
+  transition: color 180ms ease;
+}
+
+.cyra-hero .cyra-top-link:hover,
+.cyra-hero .cyra-top-link:focus-visible,
+.cyra-hero .cyra-top-link:active {
+  color: var(--cyra-hover);
+  font-weight: 700;
+  outline: none;
+}
+
+.cyra-hero .cyra-main-grid {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: start;
+  column-gap: clamp(28px, 5vw, 84px);
+}
+
+.cyra-hero .cyra-col-left {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: right;
+  padding-top: 8px;
+}
+
+.cyra-hero .cyra-heading-wrap {
+  display: flex;
+  flex-direction: column;
+  line-height: 1;
+}
+
+.cyra-hero .cyra-heading-wrap--left {
+  align-items: flex-end;
+}
+
+.cyra-hero .cyra-heading-wrap--right {
+  align-items: flex-start;
+}
+
+.cyra-hero .cyra-heading {
+  font-family: var(--cyra-sans);
+  font-size: clamp(32px, 3.8vw, 56px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+  line-height: 0.96;
+  text-shadow: 0 2px 14px rgba(0, 0, 0, 0.32);
+  white-space: nowrap;
+}
+
+.cyra-hero .cyra-sublabel {
+  font-family: var(--cyra-sans);
+  font-size: clamp(13px, 1.35vw, 20px);
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: #ffffff;
+  line-height: 1.05;
+  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.cyra-hero .cyra-sublabel--left {
+  margin-top: -1px;
+  transform: rotate(-2.5deg);
+  transform-origin: right center;
+}
+
+.cyra-hero .cyra-sublabel--right {
+  margin-top: -1px;
+  align-self: flex-end;
+  transform: rotate(2deg);
+  transform-origin: left center;
+}
+
+.cyra-hero .cyra-works-list {
+  margin-top: clamp(14px, 2vw, 22px);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 6px;
+}
+
+.cyra-hero .cyra-work-link {
+  display: inline-block;
+  font-family: var(--cyra-mono);
+  font-size: clamp(15px, 1.55vw, 22px);
+  font-weight: 400;
+  letter-spacing: 0.015em;
+  color: #ffffff;
+  text-decoration: none;
+  line-height: 1.28;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: none;
+  transition: color 180ms ease;
+}
+
+.cyra-hero .cyra-work-link:hover,
+.cyra-hero .cyra-work-link:focus-visible,
+.cyra-hero .cyra-work-link:active {
+  color: var(--cyra-hover);
+  font-weight: 700;
+  outline: none;
+}
+
+.cyra-hero .cyra-col-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(16px, 2.2vh, 26px);
+}
+
+.cyra-hero .cyra-nav {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.cyra-hero .cyra-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #ffffff;
+  text-decoration: none;
+  line-height: 1;
+  background: transparent;
+  border: 0;
+  padding: 4px;
+  pointer-events: auto;
+  cursor: none;
+  transition: transform 280ms var(--cyra-spring);
+}
+
+.cyra-hero .cyra-item:hover,
+.cyra-hero .cyra-item:focus-visible {
+  transform: scale(1.06);
+  outline: none;
+}
+
+.cyra-hero .cyra-item:active {
+  transform: scale(0.96);
+}
+
+.cyra-hero .cyra-glyph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cyra-hero .cyra-logo-svg {
+  display: block;
+  width: 132.06px;
+  height: 138px;
+}
+
+.cyra-hero .cyra-draw {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background-color: var(--cyra-accent);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  opacity: 0;
+  pointer-events: none;
+  will-change: opacity;
+}
+
+.cyra-hero .cyra-draw-scribbly {
+  -webkit-mask-image: var(--cyra-scribbly);
+  mask-image: var(--cyra-scribbly);
+}
+
+.cyra-hero .cyra-draw-outline {
+  -webkit-mask-image: var(--cyra-outline);
+  mask-image: var(--cyra-outline);
+}
+
+.cyra-hero .cyra-draw-c {
+  width: 128.4px;
+  height: 152px;
+  -webkit-mask-size: 449.703% 135.338%;
+  mask-size: 449.703% 135.338%;
+  -webkit-mask-position: 8.061% 60.284%;
+  mask-position: 8.061% 60.284%;
+}
+
+.cyra-hero .cyra-copyright {
+  margin: 0;
+  font-family: var(--cyra-sans);
+  font-size: clamp(13px, 1.1vw, 15px);
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.94);
+  text-shadow: 0 1px 10px rgba(0, 0, 0, 0.35);
+  white-space: nowrap;
+}
+
+.cyra-hero .cyra-col-right {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  padding-top: 8px;
+}
+
+.cyra-hero .cyra-right-head-cta {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+.cyra-hero .cyra-cta-btn {
+  margin-top: clamp(14px, 2vw, 22px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  padding: 10px 22px;
+  border-radius: 8px;
+  border: 1.5px solid rgba(255, 255, 255, 0.92);
+  background: rgba(255, 255, 255, 0.08);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  color: #ffffff;
+  font-family: var(--cyra-mono);
+  font-size: clamp(15px, 1.35vw, 19px);
+  font-weight: 400;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  text-decoration: none;
+  white-space: nowrap;
+  pointer-events: auto;
+  cursor: none;
+  transform-origin: left center;
+  transition: transform 260ms var(--cyra-spring), background-color 200ms ease, color 200ms ease, border-color 200ms ease, box-shadow 220ms ease;
+}
+
+.cyra-hero .cyra-cta-icon {
+  display: block;
+  width: 19px;
+  height: 19px;
+  flex-shrink: 0;
+  transition: transform 260ms var(--cyra-spring);
+}
+
+.cyra-hero .cyra-cta-btn:hover,
+.cyra-hero .cyra-cta-btn:focus-visible {
+  transform: scale(1.06);
+  background: var(--cyra-hover);
+  border-color: var(--cyra-hover);
+  color: #16111b;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  outline: none;
+}
+
+.cyra-hero .cyra-cta-btn:hover .cyra-cta-icon,
+.cyra-hero .cyra-cta-btn:focus-visible .cyra-cta-icon {
+  transform: translateY(-1px) rotate(-6deg);
+}
+
+.cyra-hero .cyra-cta-btn:active {
+  transform: scale(0.96);
+}
+
+.cyra-hero .cyra-socials {
+  margin-top: clamp(14px, 1.8vw, 18px);
+  display: flex;
+  align-items: center;
+  gap: clamp(9px, 1vw, 12px);
+}
+
+.cyra-hero .cyra-social-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: clamp(32px, 2.8vw, 36px);
+  height: clamp(32px, 2.8vw, 36px);
+  border-radius: 50%;
+  color: #ffffff;
+  text-decoration: none;
+  filter: drop-shadow(0 2px 8px rgba(0, 0, 0, 0.25));
+  pointer-events: auto;
+  cursor: none;
+  transition: transform 240ms var(--cyra-spring), color 180ms ease, filter 200ms ease;
+}
+
+.cyra-hero .cyra-social-link svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.cyra-hero .cyra-social-link:hover,
+.cyra-hero .cyra-social-link:focus-visible {
+  transform: scale(1.16) translateY(-1px);
+  color: var(--cyra-hover);
+  filter: drop-shadow(0 5px 12px rgba(0, 0, 0, 0.35));
+  outline: none;
+}
+
+.cyra-hero .cyra-social-link:active {
+  transform: scale(0.94);
+}
+
+@media (max-width: 1279px), (hover: none), (pointer: coarse) {
+  .cyra-hero .brush-stage { cursor: auto; }
+  .cyra-hero .cyra-item-interactive,
+  .cyra-hero .cyra-top-link,
+  .cyra-hero .cyra-work-link,
+  .cyra-hero .cyra-cta-btn,
+  .cyra-hero .cyra-social-link { cursor: pointer; }
+  .cyra-hero .brush-cursor { display: none; }
+}
+
+@media (max-width: 899px) {
+  .cyra-hero .cyra-main-grid {
+    column-gap: clamp(20px, 3.5vw, 36px);
+  }
+  .cyra-hero .cyra-logo-svg {
+    width: 112px;
+    height: 117px;
+  }
+  .cyra-hero .cyra-draw-c {
+    width: 108.9px;
+    height: 128.9px;
+  }
+}
+
+@media (max-width: 720px) {
+  .cyra-hero .cyra-overlay {
+    justify-content: flex-end;
+    padding: 16px 14px 20px;
+    overflow-y: auto;
+  }
+  .cyra-hero .cyra-footer-inner {
+    gap: 20px;
+  }
+  .cyra-hero .cyra-top-nav {
+    width: 100%;
+    justify-content: center;
+    flex-wrap: nowrap;
+    gap: clamp(14px, 4.5vw, 28px);
+  }
+  .cyra-hero .cyra-top-link {
+    font-size: clamp(12.5px, 3.4vw, 16px);
+  }
+  .cyra-hero .cyra-main-grid {
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "left right"
+      "socials socials"
+      "logo logo"
+      "copy copy";
+    align-items: start;
+    justify-items: center;
+    column-gap: clamp(10px, 3vw, 22px);
+    row-gap: 18px;
+  }
+  .cyra-hero .cyra-col-left {
+    grid-area: left;
+    align-items: center;
+    text-align: center;
+    padding-top: 0;
+  }
+  .cyra-hero .cyra-col-right {
+    display: contents;
+  }
+  .cyra-hero .cyra-right-head-cta {
+    grid-area: right;
+    align-items: center;
+    text-align: center;
+    padding-top: 0;
+  }
+  .cyra-hero .cyra-heading {
+    font-size: clamp(22px, 5.8vw, 32px);
+  }
+  .cyra-hero .cyra-sublabel {
+    font-size: clamp(10.5px, 2.75vw, 14px);
+  }
+  .cyra-hero .cyra-works-list {
+    margin-top: 12px;
+    align-items: center;
+    gap: 4px;
+  }
+  .cyra-hero .cyra-work-link {
+    font-size: clamp(12px, 3.2vw, 16px);
+  }
+  .cyra-hero .cyra-cta-btn {
+    margin-top: 12px;
+    padding: 8px 14px;
+    gap: 7px;
+    font-size: clamp(12.5px, 3.3vw, 15px);
+    transform-origin: center;
+  }
+  .cyra-hero .cyra-cta-icon {
+    width: 15px;
+    height: 15px;
+  }
+  .cyra-hero .cyra-socials {
+    grid-area: socials;
+    margin-top: 4px;
+    justify-content: center;
+    gap: 12px;
+  }
+  .cyra-hero .cyra-social-link {
+    width: 34px;
+    height: 34px;
+  }
+  .cyra-hero .cyra-col-center {
+    display: contents;
+  }
+  .cyra-hero .cyra-nav {
+    grid-area: logo;
+    margin-top: 4px;
+  }
+  .cyra-hero .cyra-copyright {
+    grid-area: copy;
+    font-size: 13px;
+    margin-top: 0;
+  }
+}
+
+@media (max-width: 480px) {
+  .cyra-hero .cyra-logo-svg {
+    width: 99.03px;
+    height: 103.5px;
+  }
+  .cyra-hero .cyra-draw-c {
+    width: 96.3px;
+    height: 114px;
+  }
+}
+`
+
+/**
+ * @framerSupportedLayoutWidth any
+ * @framerSupportedLayoutHeight any
+ */
+export default function CyraFooter() {
+    const stageRef = useRef<HTMLDivElement>(null)
+    const canvasRef = useRef<HTMLCanvasElement>(null)
+    const cursorRef = useRef<HTMLDivElement>(null)
+    const logoRef = useRef<HTMLAnchorElement>(null)
+    const glyphRef = useRef<HTMLSpanElement>(null)
+    const scribbleRef = useRef<HTMLSpanElement>(null)
+    const outlineRef = useRef<HTMLSpanElement>(null)
+
+    useEffect(() => {
+        const stage = stageRef.current
+        const canvas = canvasRef.current
+        const cursor = cursorRef.current
+        const logo = logoRef.current
+        const glyphEl = glyphRef.current
+        const scribbleEl = scribbleRef.current
+        const outlineEl = outlineRef.current
+        if (
+            !stage ||
+            !canvas ||
+            !cursor ||
+            !logo ||
+            !glyphEl ||
+            !scribbleEl ||
+            !outlineEl
+        )
+            return
+
+        const ctx = canvas.getContext("2d")
+        if (!ctx) return
+
+        const mask = document.createElement("canvas")
+        const mctx = mask.getContext("2d")
+        const buf = document.createElement("canvas")
+        const bctx = buf.getContext("2d")
+        if (!mctx || !bctx) return
+        ;[SCRIBBLY_SRC, OUTLINE_SRC].forEach((src) => {
+            const preload = new Image()
+            preload.crossOrigin = "anonymous"
+            preload.src = src
+        })
+
+        const motionMQ = window.matchMedia("(prefers-reduced-motion: reduce)")
+        let reducedMotion = motionMQ.matches
+        let shouldAutoPlay = detectMobile()
+
+        const applyVisible = (el: HTMLElement, visible: boolean) => {
+            el.style.opacity = visible ? "1" : "0"
+        }
+
+        const showState = (active: LogoState) => {
+            applyVisible(glyphEl, active === "normal")
+            applyVisible(scribbleEl, active === "scribble")
+            applyVisible(outlineEl, active === "outline")
+        }
+
+        let autoInterval: ReturnType<typeof setInterval> | null = null
+        let hoverInterval: ReturnType<typeof setInterval> | null = null
+        let leaveTimer: ReturnType<typeof setTimeout> | null = null
+
+        const clearHoverTimers = () => {
+            if (hoverInterval !== null) {
+                clearInterval(hoverInterval)
+                hoverInterval = null
+            }
+            if (leaveTimer !== null) {
+                clearTimeout(leaveTimer)
+                leaveTimer = null
+            }
+        }
+
+        const startAuto = () => {
+            if (autoInterval !== null) return
+            clearHoverTimers()
+            const sequence: LogoState[] = [
+                "scribble",
+                "outline",
+                "normal",
+                "normal",
+            ]
+            let tick = -1
+            const advance = () => {
+                tick = (tick + 1) % sequence.length
+                showState(sequence[tick])
+            }
+            advance()
+            autoInterval = setInterval(advance, CADENCE_MS)
+        }
+
+        const stopAuto = () => {
+            if (autoInterval !== null) {
+                clearInterval(autoInterval)
+                autoInterval = null
+            }
+            showState("normal")
+        }
+
+        const startHoverLoop = () => {
+            clearHoverTimers()
+            let next: LogoState = "outline"
+            showState("scribble")
+            if (!reducedMotion) {
+                hoverInterval = setInterval(() => {
+                    showState(next)
+                    next = next === "outline" ? "scribble" : "outline"
+                }, CADENCE_MS)
+            }
+        }
+
+        const scheduleHoverEnd = () => {
+            if (leaveTimer !== null) clearTimeout(leaveTimer)
+            leaveTimer = setTimeout(() => {
+                clearHoverTimers()
+                if (shouldAutoPlay) startAuto()
+                else showState("normal")
+            }, HOVER_HOLD_MS)
+        }
+
+        const onLogoEnter = (e: PointerEvent) => {
+            const isMouse = e.pointerType === "mouse" || e.pointerType === "pen"
+            if (shouldAutoPlay && !isMouse) return
+            if (isMouse && autoInterval !== null) {
+                clearInterval(autoInterval)
+                autoInterval = null
+            }
+            startHoverLoop()
+        }
+        const onLogoLeave = (e: PointerEvent) => {
+            const isMouse = e.pointerType === "mouse" || e.pointerType === "pen"
+            if (shouldAutoPlay && !isMouse) return
+            scheduleHoverEnd()
+        }
+        const onLogoFocus = () => {
+            if (shouldAutoPlay) return
+            startHoverLoop()
+        }
+        const onLogoBlur = () => {
+            if (shouldAutoPlay) return
+            clearHoverTimers()
+            showState("normal")
+        }
+
+        logo.addEventListener("pointerenter", onLogoEnter)
+        logo.addEventListener("pointerleave", onLogoLeave)
+        logo.addEventListener("focus", onLogoFocus)
+        logo.addEventListener("blur", onLogoBlur)
+
+        const onMotionMQChange = (e: MediaQueryListEvent) => {
+            reducedMotion = e.matches
+        }
+        if (motionMQ.addEventListener) {
+            motionMQ.addEventListener("change", onMotionMQChange)
+        }
+
+        if (shouldAutoPlay) startAuto()
+        else showState("normal")
+
+        let isFrontLoaded = false
+        let isBackLoaded = false
+        let needsRender = true
+        let width = 0
+        let height = 0
+        let dpr = 1
+
+        const stamps: Stamp[] = []
+        let last: { x: number; y: number } | null = null
+        let lastMove = -AUTO_WANDER_IDLE_MS
+        let autoT = 0
+        let prevNow = performance.now()
+
+        const front = new Image()
+        const back = new Image()
+        front.referrerPolicy = "no-referrer"
+        back.referrerPolicy = "no-referrer"
+
+        front.onload = () => {
+            isFrontLoaded = true
+            needsRender = true
+            canvas.classList.add("ready")
+        }
+        back.onload = () => {
+            isBackLoaded = true
+            if (stamps.length > 0) needsRender = true
+        }
+        front.src = FRONT_SRC
+        back.src = BACK_SRC
+
+        if (front.complete && front.naturalWidth > 0) {
+            isFrontLoaded = true
+            canvas.classList.add("ready")
+        }
+        if (back.complete && back.naturalWidth > 0) {
+            isBackLoaded = true
+        }
+
+        function drawCover(
+            c: CanvasRenderingContext2D,
+            img: HTMLImageElement,
+            cw: number,
+            ch: number
+        ) {
+            if (!img.naturalWidth || !img.naturalHeight || cw <= 0 || ch <= 0)
+                return
+            const srcW = img.naturalWidth
+            const srcH = img.naturalHeight * 0.8
+            const ir = srcW / srcH
+            const cr = cw / ch
+            let dw: number
+            let dh: number
+            if (ir > cr) {
+                dh = ch
+                dw = dh * ir
+            } else {
+                dw = cw
+                dh = dw / ir
+            }
+            c.drawImage(img, 0, 0, srcW, srcH, (cw - dw) / 2, ch - dh, dw, dh)
+        }
+
+        function hideCursor() {
+            cursor!.style.opacity = "0"
+        }
+
+        function syncAutoMode() {
+            const nextAuto = detectMobile()
+            if (nextAuto === shouldAutoPlay) return
+            shouldAutoPlay = nextAuto
+            if (shouldAutoPlay) {
+                hideCursor()
+                startAuto()
+            } else {
+                stopAuto()
+            }
+        }
+
+        function resize() {
+            const rect = stage!.getBoundingClientRect()
+            dpr = Math.min(window.devicePixelRatio || 1, 2)
+            width = rect.width
+            height = rect.height
+            const pw = Math.max(1, Math.round(width * dpr))
+            const ph = Math.max(1, Math.round(height * dpr))
+            canvas!.width = mask.width = buf.width = pw
+            canvas!.height = mask.height = buf.height = ph
+            needsRender = true
+            syncAutoMode()
+        }
+
+        resize()
+        let ro: ResizeObserver | null = null
+        if (typeof ResizeObserver !== "undefined") {
+            ro = new ResizeObserver(resize)
+            ro.observe(stage)
+        }
+        window.addEventListener("resize", resize)
+
+        function addStamp(x: number, y: number, now: number) {
+            const scaleRef = Math.max(Math.min(width, height), 260)
+            const compact = shouldAutoPlay || window.innerWidth < 1280
+            const base = scaleRef * (compact ? 0.0725 : 0.105)
+            const lobes: StampLobe[] = []
+            const count = 3 + ((Math.random() * 3) | 0)
+            for (let i = 0; i < count; i++) {
+                const angle = Math.random() * Math.PI * 2
+                const dist = Math.random() * base * 0.45
+                lobes.push({
+                    dx: Math.cos(angle) * dist,
+                    dy: Math.sin(angle) * dist,
+                    r: base * (0.45 + Math.random() * 0.55),
+                })
+            }
+            stamps.push({ x, y, t: now, lobes })
+            needsRender = true
+        }
+
+        function pointerTo(clientX: number, clientY: number, now: number) {
+            const rect = stage!.getBoundingClientRect()
+            const x = clientX - rect.left
+            const y = clientY - rect.top
+            if (last) {
+                const dist = Math.hypot(x - last.x, y - last.y)
+                const scaleRef = Math.max(Math.min(width, height), 260)
+                const step =
+                    scaleRef *
+                    (shouldAutoPlay || window.innerWidth < 1280 ? 0.02 : 0.032)
+                const n = Math.min(40, Math.floor(dist / step))
+                for (let i = 1; i <= n; i++) {
+                    const ratio = i / n
+                    addStamp(
+                        last.x + (x - last.x) * ratio,
+                        last.y + (y - last.y) * ratio,
+                        now
+                    )
+                }
+            }
+            addStamp(x, y, now)
+            last = { x, y }
+            lastMove = now
+        }
+
+        function moveCursor(clientX: number, clientY: number) {
+            if (shouldAutoPlay || window.innerWidth < 1280) return
+            cursor!.style.transform = `translate3d(${clientX}px, ${clientY}px, 0)`
+            cursor!.style.opacity = "1"
+        }
+
+        const onPointerMove = (e: PointerEvent) => {
+            if (e.pointerType === "touch") return
+            pointerTo(e.clientX, e.clientY, performance.now())
+            moveCursor(e.clientX, e.clientY)
+            const target = e.target as HTMLElement | null
+            const overInteractive = Boolean(
+                target && target.closest("a, button")
+            )
+            cursor!.classList.toggle("is-hovering", overInteractive)
+        }
+        const onPointerDown = (e: PointerEvent) => {
+            if (e.pointerType === "touch") return
+            last = null
+            pointerTo(e.clientX, e.clientY, performance.now())
+            moveCursor(e.clientX, e.clientY)
+        }
+        const onPointerLeave = () => {
+            last = null
+            hideCursor()
+        }
+        const onPointerUp = (e: PointerEvent) => {
+            if (e.pointerType === "touch") return
+            last = null
+        }
+        const onPointerCancel = (e: PointerEvent) => {
+            if (e.pointerType === "touch") return
+            last = null
+        }
+
+        const onTouchStart = (e: TouchEvent) => {
+            if (e.touches.length === 0) return
+            last = null
+            const t = e.touches[0]
+            pointerTo(t.clientX, t.clientY, performance.now())
+        }
+        const onTouchMove = (e: TouchEvent) => {
+            if (e.touches.length === 0) return
+            const t = e.touches[0]
+            pointerTo(t.clientX, t.clientY, performance.now())
+        }
+        const onTouchEnd = () => {
+            last = null
+        }
+
+        window.addEventListener("pointermove", onPointerMove, { passive: true })
+        window.addEventListener("pointerdown", onPointerDown, { passive: true })
+        document.addEventListener("pointerleave", onPointerLeave)
+        window.addEventListener("pointerup", onPointerUp)
+        window.addEventListener("pointercancel", onPointerCancel)
+
+        window.addEventListener("touchstart", onTouchStart, { passive: true })
+        window.addEventListener("touchmove", onTouchMove, { passive: true })
+        window.addEventListener("touchend", onTouchEnd, { passive: true })
+        window.addEventListener("touchcancel", onTouchEnd, { passive: true })
+
+        function autoWander(now: number, dt: number) {
+            if (now - lastMove < AUTO_WANDER_IDLE_MS) return
+            if (width <= 0 || height <= 0) return
+            autoT += dt
+            const x = width * (0.5 + Math.sin(autoT * 1.3) * 0.28)
+            const y = height * (0.42 + Math.sin(autoT * 0.9 + 1) * 0.22)
+            if (last && Math.hypot(x - last.x, y - last.y) > width * 0.015) {
+                addStamp(x, y, now)
+                last = { x, y }
+            } else if (!last) {
+                addStamp(x, y, now)
+                last = { x, y }
+            }
+        }
+
+        let rafId = 0
+        function renderFrame(now: number) {
+            const dt = Math.min((now - prevNow) / 1000, 0.05)
+            prevNow = now
+
+            if (shouldAutoPlay) autoWander(now, dt)
+
+            const hadStamps = stamps.length > 0
+            while (stamps.length > 0 && now - stamps[0].t > STAMP_LIFE_MS) {
+                stamps.shift()
+            }
+            if (hadStamps) needsRender = true
+
+            if (needsRender) {
+                ctx!.setTransform(1, 0, 0, 1, 0, 0)
+                ctx!.globalCompositeOperation = "source-over"
+                ctx!.clearRect(0, 0, canvas!.width, canvas!.height)
+
+                if (isFrontLoaded) {
+                    drawCover(ctx!, front, canvas!.width, canvas!.height)
+                }
+
+                if (stamps.length > 0) {
+                    mctx!.setTransform(dpr, 0, 0, dpr, 0, 0)
+                    mctx!.clearRect(0, 0, width, height)
+                    mctx!.fillStyle = "#000"
+
+                    for (const s of stamps) {
+                        const k = 1 - (now - s.t) / STAMP_LIFE_MS
+                        const scale = k < 0.75 ? k / 0.75 : 1
+                        if (scale <= 0) continue
+                        for (const l of s.lobes) {
+                            mctx!.beginPath()
+                            mctx!.arc(
+                                s.x + l.dx * scale,
+                                s.y + l.dy * scale,
+                                l.r * Math.pow(scale, 0.8),
+                                0,
+                                Math.PI * 2
+                            )
+                            mctx!.fill()
+                        }
+                    }
+
+                    if (isBackLoaded) {
+                        bctx!.setTransform(1, 0, 0, 1, 0, 0)
+                        bctx!.globalCompositeOperation = "source-over"
+                        bctx!.clearRect(0, 0, buf.width, buf.height)
+                        bctx!.drawImage(mask, 0, 0)
+                        bctx!.globalCompositeOperation = "source-in"
+                        drawCover(bctx!, back, buf.width, buf.height)
+                        ctx!.globalCompositeOperation = "source-over"
+                        ctx!.drawImage(buf, 0, 0)
+                    }
+                }
+
+                needsRender = stamps.length > 0
+            }
+
+            rafId = requestAnimationFrame(renderFrame)
+        }
+
+        rafId = requestAnimationFrame(renderFrame)
+
+        return () => {
+            cancelAnimationFrame(rafId)
+            stopAuto()
+            clearHoverTimers()
+            ro?.disconnect()
+            window.removeEventListener("resize", resize)
+            logo.removeEventListener("pointerenter", onLogoEnter)
+            logo.removeEventListener("pointerleave", onLogoLeave)
+            logo.removeEventListener("focus", onLogoFocus)
+            logo.removeEventListener("blur", onLogoBlur)
+            window.removeEventListener("pointermove", onPointerMove)
+            window.removeEventListener("pointerdown", onPointerDown)
+            document.removeEventListener("pointerleave", onPointerLeave)
+            window.removeEventListener("pointerup", onPointerUp)
+            window.removeEventListener("pointercancel", onPointerCancel)
+            window.removeEventListener("touchstart", onTouchStart)
+            window.removeEventListener("touchmove", onTouchMove)
+            window.removeEventListener("touchend", onTouchEnd)
+            window.removeEventListener("touchcancel", onTouchEnd)
+            if (motionMQ.removeEventListener) {
+                motionMQ.removeEventListener("change", onMotionMQChange)
+            }
+        }
+    }, [])
+
+    return (
+        <section className="cyra-hero" aria-label="CYRA portfolio footer">
+            <style>{FRAMER_CSS}</style>
+
+            {/* Interactive Brush Reveal Backdrop */}
+            <div
+                className="brush-stage"
+                ref={stageRef}
+                aria-label="Interactive brush reveal canvas"
+            >
+                <canvas ref={canvasRef} aria-hidden="true" />
+            </div>
+            <div className="brush-cursor" ref={cursorRef} aria-hidden="true" />
+
+            {/* Footer Content Overlay */}
+            <div className="cyra-overlay">
+                <div className="cyra-footer-inner">
+                    <nav
+                        className="cyra-top-nav"
+                        aria-label="Portfolio sections"
+                    >
+                        <a
+                            className="cyra-top-link"
+                            href="https://framer.com/projects/Cyra-s-Portfolio--u4udFvjY34ucHBnL6BFP-jjJcm?node=PPkjrAur9"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            in profile
+                        </a>
+                        <a
+                            className="cyra-top-link"
+                            href="https://framer.com/projects/Cyra-s-Portfolio--u4udFvjY34ucHBnL6BFP-jjJcm?node=GLCR4G8t9"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            in focus
+                        </a>
+                        <a
+                            className="cyra-top-link"
+                            href="https://framer.com/projects/Cyra-s-Portfolio--u4udFvjY34ucHBnL6BFP-jjJcm?node=m7bWsAE_6"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                        >
+                            in motion
+                        </a>
+                    </nav>
+
+                    <div className="cyra-main-grid">
+                        {/* Left Column: Get BTW! */}
+                        <div className="cyra-col-left">
+                            <div className="cyra-heading-wrap cyra-heading-wrap--left">
+                                <span className="cyra-heading">Get BTW!</span>
+                                <span className="cyra-sublabel cyra-sublabel--left">
+                                    (Behind-the-Work)
+                                </span>
+                            </div>
+                            <div className="cyra-works-list">
+                                <a
+                                    className="cyra-work-link"
+                                    href="#visual-works"
+                                    aria-label="Visual works (link coming soon)"
+                                    title="Link coming soon"
+                                    onClick={(e) => e.preventDefault()}
+                                >
+                                    visual works
+                                </a>
+                                <a
+                                    className="cyra-work-link"
+                                    href="#audiovisual-works"
+                                    aria-label="Audiovisual works (link coming soon)"
+                                    title="Link coming soon"
+                                    onClick={(e) => e.preventDefault()}
+                                >
+                                    audiovisual works
+                                </a>
+                            </div>
+                        </div>
+
+                        {/* Center Column: CYRA Emblem + Copyright */}
+                        <div className="cyra-col-center">
+                            <nav
+                                className="cyra-nav"
+                                aria-label="CYRA footer navigation"
+                            >
+                                <a
+                                    ref={logoRef}
+                                    className="cyra-item cyra-item-interactive"
+                                    href="https://cyrabd.wixsite.com/portfolio#home"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="Back to CYRA home"
+                                >
+                                    <span className="cyra-glyph" ref={glyphRef}>
+                                        <svg
+                                            className="cyra-logo-svg"
+                                            viewBox="154.809 154.813 928.526 970.38"
+                                            width="132.06"
+                                            height="138"
+                                            fill="none"
+                                            xmlns="http://www.w3.org/2000/svg"
+                                            aria-hidden="true"
+                                        >
+                                            <path
+                                                d="M639.25 154.813h2.88c77.39.13 150.73 17.71 219.87 52.19l2.8 1.39c30.41 15.25 59.23 34.63 85.2 56.61 1.03.85 2.06 1.71 3.09 2.57 12.36 10.29 23.9 21.33 35.28 32.68.53.52 1.05 1.04 1.59 1.57 5.9 5.88 11.65 11.82 17.04 18.18.85.96 1.69 1.93 2.56 2.92 74.13 86 74.13 86 73.72 124.28-.54 5.37-2.89 8.51-6.84 12.17-4.28 2.85-8.18 2.82-13.14 2.87-.76 0-1.52.01-2.29.02l-4.81.03c-1.62.01-3.25.03-4.88.06-2.36.05-4.72.06-7.09.07l-2.18.06c-5.58-.03-8.59-1.36-13.05-4.48-1.78-1.97-1.78-1.97-3.06-4.05-.49-.79-.97-1.58-1.47-2.39-2.61-4.56-5.09-9.17-7.53-13.81-14.35-26.83-31.49-51.39-50.94-74.75-.76-.95-1.53-1.91-2.32-2.89-7.06-8.64-14.88-16.52-22.74-24.42-.56-.56-1.11-1.12-1.68-1.7-7.1-7.15-14.37-13.72-22.26-19.99-1.09-.93-2.17-1.86-3.25-2.8-19.23-16.74-40.6-30.65-62.75-43.2-.87-.5-1.75-1-2.65-1.51-52.09-29.44-109.1-46.55-168.35-53.49-1.49-.18-1.49-.18-3.02-.36-96.19-10.79-200.21 19.2-278.98 74.36-.66.46-1.31.92-1.99 1.39-11.04 7.76-21.69 15.91-32.01 24.61-.49.4-.97.81-1.47 1.22-8.76 7.3-17.03 14.96-25.05 23.04-1.8 1.81-3.61 3.61-5.42 5.4-6.81 6.81-13.08 13.78-19.06 21.34-.93 1.1-1.88 2.2-2.83 3.28-7.67 8.81-14.49 18.14-21.17 27.72-.44.63-.88 1.26-1.34 1.91-47.19 67.84-74.23 150.5-69.79 316.99 11.32 62.06 35.77 123.07 73.13 174.1l1.48 2.03c6.26 8.53 12.7 16.88 19.52 24.97q.705.84 1.44 1.71c7.7 9.16 7.7 9.16 16.02 17.74 1.62 1.63 3.07 3.34 4.54 5.11 9.74 11.26 21.58 20.94 33 30.44.86.72.86.72 1.75 1.46 70.08 58.23 160.55 91.81 303.5 96.41 52.42-4.91 103.03-18.67 150.75-40.87.92-.43 1.84-.85 2.79-1.29 32.04-14.91 62.86-34.96 89.45-58.22 1.33-1.13 2.68-2.22 4.05-3.3 7.82-6.19 14.84-13.02 21.86-20.08 1.97-1.98 3.95-3.95 5.93-5.92 7.1-7.1 13.7-14.3 19.92-22.19.93-1.1 1.88-2.2 2.83-3.29 13.13-15.05 24.49-31.72 34.86-48.78 3.4-5.39 7.14-9.88 13.31-11.93 2.65-.14 5.27-.21 7.92-.24l2.36-.03 4.94-.03q2.52-.015 5.04-.06c2.43-.04 4.86-.06 7.29-.07.74-.02 1.48-.03 2.25-.05 5.5.02 8.65 1.37 13.2 4.48 4.68 5.05 5.5 9.28 5.39 16-.71 5.45-3.51 9.41-6.39 14-.86 1.47-1.72 2.95-2.58 4.43-13.59 23.38-29.7 45.16-47.42 65.57q-.945 1.095-1.92 2.22c-1.68 1.94-3.38 3.86-5.08 5.78-.6.68-1.2 1.37-1.82 2.08-6.08 6.85-12.47 13.36-18.96 19.82-1.79 1.79-3.57 3.58-5.36 5.37-5.78 5.79-11.59 11.46-17.86 16.73-1.06.91-2.11 1.82-3.17 2.74-77.03 65.67-174.95 106.82-315.08 114.45-.95-.01-1.9-.01-2.88-.01-96.86-.16-190.6-27.61-311.03-112.61-1.32-1.13-2.67-2.22-4.04-3.28-8.97-7.04-16.91-15.1-24.94-23.18-2.48-2.48-4.97-4.96-7.45-7.43-7.93-7.93-15.51-15.83-22.41-24.68-1.01-1.18-2.02-2.35-3.05-3.51-8-9.03-15.09-18.57-21.95-28.49-.69-1-1.38-2-2.09-3.02-46.53-67.76-76.05-144.89-84.1-226.92-.07-.73-.14-1.46-.22-2.21-1.45-16.33-1.8-32.72-1.78-49.1v-2.88c.15-86.95 21.9-173.23 67.19-247.87.49-.81.98-1.62 1.49-2.46 7.04-11.51 14.56-22.64 22.51-33.54.5-.68.99-1.37 1.5-2.07 7.07-9.7 14.57-18.92 22.5-27.93.66-.76 1.31-1.52 1.99-2.3q2.49-2.865 5.01-5.7l1.82-2.08c6.07-6.85 12.46-13.36 18.96-19.83 1.79-1.78 3.57-3.58 5.36-5.37 5.78-5.79 11.6-11.45 17.86-16.72.96-.85 1.93-1.69 2.92-2.57 9.65-8.31 19.81-15.91 30.08-23.43 1.1-.81 1.1-.81 2.22-1.63 16.4-11.99 33.71-22.56 51.58-32.18 2.17-1.18 4.33-2.38 6.49-3.58 68.39-37.56 147.44-53.89 224.96-53.8"
+                                                fill="currentColor"
+                                            />
+                                            <path
+                                                d="M615.875 524.625c15.53 3.13 30.68 8.93 45.12 15.38.8.33 1.6.67 2.42 1.02 6.55 2.85 12.88 6.13 19.21 9.41.88.46 1.77.91 2.68 1.38 5.83 3.05 11.27 6.46 16.69 10.19 1.25.82 2.49 1.64 3.74 2.45 55.79 36.68 55.79 36.68 65.02 62.68.64 6.67-4.36 12.52-7.76 17.87-.95 1.69-.95 1.69-1.92 3.42-2.12 3.75-4.55 7.22-7.08 10.7-.42.59-.85 1.19-1.28 1.8-6.77 9.4-14.5 17.88-22.31 26.41-2.01 2.23-3.97 4.49-5.91 6.79-13 14.93-31.34 27.19-48.5 36.88-1.22.71-2.44 1.42-3.66 2.14-8.56 4.97-17.13 9.2-26.34 12.86-1.53.62-1.53.62-3.09 1.26-13.54 5.4-27.19 10.66-41.91 10.74-1.99.03-3.99.07-5.99.11-2.19.03-4.38.05-6.57.07-1.06.02-2.12.03-3.21.04-1 0-2.01 0-3.04.01-.9 0-1.8 0-2.73.01-2.66-.27-4.25-.75-6.46-2.24-.76-2.47-1.24-4.61-1.62-7.13q-.18-1.065-.36-2.16c-.91-5.54-1.6-11.1-2.25-16.67-.55-4.6-1.29-9.12-2.14-13.67-2.19-11.8-3.6-23.73-5.14-35.64-.33-2.56-.68-5.11-1.03-7.67-.94-6.84-1.8-13.61-2.08-20.5-.04-.88-.07-1.77-.11-2.68-.6-16.61-.43-33.26-.27-49.88.01-.69.02-1.38.02-2.1.17-16.96 1.77-33.25 4.98-49.9.17-.9.34-1.8.52-2.72.47-2.48.97-4.94 1.48-7.41.22-1.06.22-1.06.43-2.13 5.12-22.95 32.64-14.49 50.45-11.12"
+                                                fill="currentColor"
+                                            />
+                                        </svg>
+                                    </span>
+                                    <span
+                                        className="cyra-draw cyra-draw-scribbly cyra-draw-c"
+                                        ref={scribbleRef}
+                                        aria-hidden="true"
+                                    />
+                                    <span
+                                        className="cyra-draw cyra-draw-outline cyra-draw-c"
+                                        ref={outlineRef}
+                                        aria-hidden="true"
+                                    />
+                                </a>
+                            </nav>
+                            <p className="cyra-copyright">© 2026 by CYRA</p>
+                        </div>
+
+                        {/* Right Column: Got an Idea? + say hi! + Socials */}
+                        <div className="cyra-col-right">
+                            <div className="cyra-right-head-cta">
+                                <div className="cyra-heading-wrap cyra-heading-wrap--right">
+                                    <span className="cyra-heading">
+                                        Got an Idea?
+                                    </span>
+                                    <span className="cyra-sublabel cyra-sublabel--right">
+                                        Let&apos;s get to work
+                                    </span>
+                                </div>
+
+                                <a
+                                    className="cyra-cta-btn"
+                                    href="mailto:cyra.dematawaran@gmail.com"
+                                    aria-label="Send an email to CYRA"
+                                >
+                                    <svg
+                                        className="cyra-cta-icon"
+                                        viewBox="0 0 24 24"
+                                        fill="none"
+                                        stroke="currentColor"
+                                        strokeWidth="1.8"
+                                        strokeLinecap="round"
+                                        strokeLinejoin="round"
+                                        aria-hidden="true"
+                                    >
+                                        <rect
+                                            x="2.5"
+                                            y="4.5"
+                                            width="19"
+                                            height="15"
+                                            rx="2.5"
+                                        />
+                                        <path d="m3.5 6.5 8.5 6 8.5-6" />
+                                    </svg>
+                                    <span>say hi!</span>
+                                </a>
+                            </div>
+
+                            <div
+                                className="cyra-socials"
+                                aria-label="Social links"
+                            >
+                                {/* Facebook */}
+                                <a
+                                    className="cyra-social-link"
+                                    href="https://www.facebook.com/cyra.dematawaran"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="Facebook"
+                                >
+                                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                                        <defs>
+                                            <mask id="cyra-mask-fb">
+                                                <rect
+                                                    width="36"
+                                                    height="36"
+                                                    fill="white"
+                                                />
+                                                <path
+                                                    d="M21.8 18.9l.5-3.4h-3.3v-2.2c0-.9.5-1.9 2-1.9h1.5V8.5s-1.4-.2-2.7-.2c-2.8 0-4.6 1.7-4.6 4.7v2.5h-3.1v3.4h3.1V28h3.8v-9.1h2.8z"
+                                                    fill="black"
+                                                />
+                                            </mask>
+                                        </defs>
+                                        <circle
+                                            cx="18"
+                                            cy="18"
+                                            r="18"
+                                            fill="currentColor"
+                                            mask="url(#cyra-mask-fb)"
+                                        />
+                                    </svg>
+                                </a>
+
+                                {/* Instagram */}
+                                <a
+                                    className="cyra-social-link"
+                                    href="https://www.instagram.com/cybd_/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="Instagram"
+                                >
+                                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                                        <defs>
+                                            <mask id="cyra-mask-ig">
+                                                <rect
+                                                    width="36"
+                                                    height="36"
+                                                    fill="white"
+                                                />
+                                                <rect
+                                                    x="9.5"
+                                                    y="9.5"
+                                                    width="17"
+                                                    height="17"
+                                                    rx="4.8"
+                                                    fill="none"
+                                                    stroke="black"
+                                                    strokeWidth="2.1"
+                                                />
+                                                <circle
+                                                    cx="18"
+                                                    cy="18"
+                                                    r="3.9"
+                                                    fill="none"
+                                                    stroke="black"
+                                                    strokeWidth="2.1"
+                                                />
+                                                <circle
+                                                    cx="22.7"
+                                                    cy="13.3"
+                                                    r="1.2"
+                                                    fill="black"
+                                                />
+                                            </mask>
+                                        </defs>
+                                        <circle
+                                            cx="18"
+                                            cy="18"
+                                            r="18"
+                                            fill="currentColor"
+                                            mask="url(#cyra-mask-ig)"
+                                        />
+                                    </svg>
+                                </a>
+
+                                {/* TikTok */}
+                                <a
+                                    className="cyra-social-link"
+                                    href="https://www.tiktok.com/@cyrabd?lang=fr"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="TikTok"
+                                >
+                                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                                        <defs>
+                                            <mask id="cyra-mask-tt">
+                                                <rect
+                                                    width="36"
+                                                    height="36"
+                                                    fill="white"
+                                                />
+                                                <path
+                                                    d="M21.4 9.2c.4 2.1 1.8 3.6 4 3.9v2.8c-1.4-.1-2.8-.6-4-1.4v6.3c0 3.2-2.6 5.8-5.8 5.8s-5.8-2.6-5.8-5.8c0-3.1 2.5-5.7 5.6-5.8v2.9c-1.5.1-2.7 1.3-2.7 2.9 0 1.6 1.3 2.9 2.9 2.9s2.9-1.3 2.9-2.9V9.2h2.9z"
+                                                    fill="black"
+                                                />
+                                            </mask>
+                                        </defs>
+                                        <circle
+                                            cx="18"
+                                            cy="18"
+                                            r="18"
+                                            fill="currentColor"
+                                            mask="url(#cyra-mask-tt)"
+                                        />
+                                    </svg>
+                                </a>
+
+                                {/* YouTube */}
+                                <a
+                                    className="cyra-social-link"
+                                    href="https://www.youtube.com/@cyrabd"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="YouTube"
+                                >
+                                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                                        <defs>
+                                            <mask id="cyra-mask-yt">
+                                                <rect
+                                                    width="36"
+                                                    height="36"
+                                                    fill="white"
+                                                />
+                                                <rect
+                                                    x="8.8"
+                                                    y="11.6"
+                                                    width="18.4"
+                                                    height="12.8"
+                                                    rx="4"
+                                                    fill="black"
+                                                />
+                                                <path
+                                                    d="M16 14.9l5.5 3.1-5.5 3.1v-6.2z"
+                                                    fill="white"
+                                                />
+                                            </mask>
+                                        </defs>
+                                        <circle
+                                            cx="18"
+                                            cy="18"
+                                            r="18"
+                                            fill="currentColor"
+                                            mask="url(#cyra-mask-yt)"
+                                        />
+                                    </svg>
+                                </a>
+
+                                {/* LinkedIn */}
+                                <a
+                                    className="cyra-social-link"
+                                    href="https://www.linkedin.com/in/cyra-dematawaran-009579344/"
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label="LinkedIn"
+                                >
+                                    <svg viewBox="0 0 36 36" aria-hidden="true">
+                                        <defs>
+                                            <mask id="cyra-mask-li">
+                                                <rect
+                                                    width="36"
+                                                    height="36"
+                                                    fill="white"
+                                                />
+                                                <circle
+                                                    cx="12.5"
+                                                    cy="12.3"
+                                                    r="1.75"
+                                                    fill="black"
+                                                />
+                                                <rect
+                                                    x="11"
+                                                    y="15.4"
+                                                    width="3"
+                                                    height="9.6"
+                                                    fill="black"
+                                                />
+                                                <path
+                                                    d="M16.6 15.4h2.9v1.3c.6-.9 1.7-1.6 3.2-1.6 2.7 0 4 1.7 4 4.5V25h-3v-4.9c0-1.4-.5-2.3-1.9-2.3-1.3 0-2.2.9-2.2 2.4V25h-3v-9.6z"
+                                                    fill="black"
+                                                />
+                                            </mask>
+                                        </defs>
+                                        <circle
+                                            cx="18"
+                                            cy="18"
+                                            r="18"
+                                            fill="currentColor"
+                                            mask="url(#cyra-mask-li)"
+                                        />
+                                    </svg>
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+    )
+}

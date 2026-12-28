@@ -1,0 +1,2078 @@
+import * as React from "react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { addPropertyControls, ControlType } from "framer"
+
+const FOLDER1_PRIMARY =
+  "https://res.cloudinary.com/vlxvyibq/image/upload/v1798292529/folder1.png"
+const FOLDER1_OPTIMIZED =
+  "https://res.cloudinary.com/vlxvyibq/image/upload/f_webp,q_85,w_2400/v1798292529/folder1.png"
+const FILES4_PRIMARY =
+  "https://res.cloudinary.com/vlxvyibq/image/upload/v1798292516/files4.png"
+const FILES4_OPTIMIZED =
+  "https://res.cloudinary.com/vlxvyibq/image/upload/f_webp,q_85,w_2200/v1798292516/files4.png"
+const DEFAULT_BLUE_BG =
+  "https://res.cloudinary.com/vlxvyibq/image/upload/v1798354956/blue_bg.png"
+
+const PORTRAIT_MEDIA_QUERY = "(orientation: portrait), (max-width: 560px)"
+
+const DISCIPLINES = [
+  {
+    index: "01",
+    title: "DESIGN",
+    description:
+      "creative direction • editorial photography • graphic design • illustration • layout design • typography",
+  },
+  {
+    index: "02",
+    title: "PRODUCTION",
+    description:
+      "screenwriting, storyboarding, video editing, color grading, and acting",
+  },
+  {
+    index: "03",
+    title: "MANAGEMENT",
+    description:
+      "marketing strategy, campaign development, project coordination, events facilitation",
+  },
+]
+
+const clamp01 = (v: number) => Math.max(0, Math.min(1, v))
+const easeOutCubic = (t: number) => 1 - Math.pow(1 - t, 3)
+const phaseProgress = (scrollP: number, start: number, end: number) =>
+  easeOutCubic(clamp01((scrollP - start) / (end - start)))
+
+function readTrackProgress(track: HTMLElement | null): number {
+  if (!track || typeof window === "undefined") return 0
+  const rect = track.getBoundingClientRect()
+  const max = Math.max(1, rect.height - window.innerHeight)
+  return clamp01(-rect.top / max)
+}
+
+function unwrapSlot(slot: React.ReactNode): React.ReactNode {
+  if (Array.isArray(slot)) return slot[0] ?? null
+  return slot ?? null
+}
+
+function useIsPortraitLayout(): boolean {
+  const [isPortrait, setIsPortrait] = useState<boolean>(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return false
+    return window.matchMedia(PORTRAIT_MEDIA_QUERY).matches
+  })
+
+  useEffect(() => {
+    if (typeof window === "undefined" || !window.matchMedia) return
+    const mq = window.matchMedia(PORTRAIT_MEDIA_QUERY)
+    const sync = () => setIsPortrait(mq.matches)
+    sync()
+    if (mq.addEventListener) {
+      mq.addEventListener("change", sync)
+      return () => mq.removeEventListener("change", sync)
+    }
+    mq.addListener(sync)
+    return () => mq.removeListener(sync)
+  }, [])
+
+  return isPortrait
+}
+
+export interface CyraFullHomepageProps {
+  heroBackground?: React.ReactNode
+  pinkFolder?: React.ReactNode
+  notebook?: React.ReactNode
+  visualLink?: React.ReactNode
+  visualIcons?: React.ReactNode
+  retroTv?: React.ReactNode
+  avLink?: React.ReactNode
+  avIcons?: React.ReactNode
+  footer?: React.ReactNode
+  blueBgUrl?: string
+  emailUrl?: string
+}
+
+export default function CyraFullHomepage({
+  heroBackground,
+  pinkFolder,
+  notebook,
+  visualLink,
+  visualIcons,
+  retroTv,
+  avLink,
+  avIcons,
+  footer,
+  blueBgUrl = DEFAULT_BLUE_BG,
+  emailUrl = "mailto:cyra.dematawaran@gmail.com?subject=Offline%20Portfolio%20Copy",
+}: CyraFullHomepageProps) {
+  const trackRef = useRef<HTMLElement | null>(null)
+  const [scrollP, setScrollP] = useState(0)
+
+  const [folderSrc, setFolderSrc] = useState(FOLDER1_OPTIMIZED)
+  const blueLayerRef = useRef<HTMLDivElement | null>(null)
+  const blueFrameRef = useRef<HTMLDivElement | null>(null)
+  const blueCopyRef = useRef<HTMLDivElement | null>(null)
+
+  const [filesSrc, setFilesSrc] = useState(FILES4_PRIMARY)
+  const filesLayerRef = useRef<HTMLDivElement | null>(null)
+  const filesListRef = useRef<HTMLDivElement | null>(null)
+
+  const isPortrait = useIsPortraitLayout()
+  const card1InnerRef = useRef<HTMLDivElement | null>(null)
+  const card2Ref = useRef<HTMLElement | null>(null)
+
+  // Scroll progress for Code 1 track
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const prefersReduced = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
+    let targetP = 0
+    let smoothP = 0
+    let rafId = 0
+
+    const computeTarget = () => {
+      targetP = readTrackProgress(trackRef.current)
+    }
+
+    const tick = () => {
+      computeTarget()
+      if (prefersReduced) {
+        smoothP = targetP
+      } else {
+        const diff = targetP - smoothP
+        if (Math.abs(diff) < 0.0005) {
+          smoothP = targetP
+        } else {
+          smoothP += diff * 0.16
+        }
+      }
+      setScrollP((prev) => (Math.abs(prev - smoothP) > 0.0004 ? smoothP : prev))
+      rafId = requestAnimationFrame(tick)
+    }
+
+    computeTarget()
+    smoothP = targetP
+    setScrollP(smoothP)
+    rafId = requestAnimationFrame(tick)
+
+    window.addEventListener("scroll", computeTarget, { passive: true })
+    document.addEventListener("scroll", computeTarget, {
+      passive: true,
+      capture: true,
+    })
+    window.addEventListener("resize", computeTarget, { passive: true })
+
+    return () => {
+      cancelAnimationFrame(rafId)
+      window.removeEventListener("scroll", computeTarget)
+      document.removeEventListener("scroll", computeTarget, { capture: true })
+      window.removeEventListener("resize", computeTarget)
+    }
+  }, [])
+
+  // Blue Folder vertical copy centering
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return
+    const updateCopyHeight = () => {
+      const layer = blueLayerRef.current
+      const frame = blueFrameRef.current
+      const copy = blueCopyRef.current
+      if (!layer || !frame || !copy) return
+
+      const vh = window.visualViewport?.height ?? window.innerHeight
+      const frameW = frame.offsetWidth
+      const copyCenterRatio =
+        (copy.offsetLeft + copy.offsetWidth * 0.5) / Math.max(1, frameW)
+      const rotationDropPx =
+        (0.5 - copyCenterRatio) * frameW * Math.sin((1.9 * Math.PI) / 180)
+      const settledCopyTop = layer.offsetTop + copy.offsetTop + rotationDropPx
+      const availableH = Math.max(120, Math.round(vh - settledCopyTop))
+      copy.style.height = `${availableH}px`
+    }
+
+    updateCopyHeight()
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updateCopyHeight)
+        : null
+    if (ro && blueFrameRef.current) ro.observe(blueFrameRef.current)
+    window.addEventListener("resize", updateCopyHeight, { passive: true })
+    window.addEventListener("orientationchange", updateCopyHeight, {
+      passive: true,
+    })
+    window.visualViewport?.addEventListener("resize", updateCopyHeight)
+    document.fonts?.ready.then(updateCopyHeight).catch(() => {})
+
+    return () => {
+      ro?.disconnect()
+      window.removeEventListener("resize", updateCopyHeight)
+      window.removeEventListener("orientationchange", updateCopyHeight)
+      window.visualViewport?.removeEventListener("resize", updateCopyHeight)
+    }
+  }, [])
+
+  // Paperclipped Files responsive bottom positioning
+  useLayoutEffect(() => {
+    if (typeof window === "undefined") return
+    const updatePosition = () => {
+      const layer = filesLayerRef.current
+      const list = filesListRef.current
+      if (!layer || !list) return
+
+      const isLandscape = window.matchMedia("(orientation: landscape)").matches
+      const vh = window.visualViewport?.height ?? window.innerHeight
+      const layerRect = layer.getBoundingClientRect()
+      const listRect = list.getBoundingClientRect()
+      const listBottomOffset = listRect.bottom - layerRect.top
+      if (listBottomOffset <= 0) return
+
+      const vw = window.visualViewport?.width ?? window.innerWidth
+      const isTabletLandscape =
+        isLandscape && vw >= 900 && vw <= 1380 && vh >= 740
+      const bottomPad =
+        !isLandscape || isTabletLandscape
+          ? Math.max(44, Math.min(76, Math.round(vh * 0.068)))
+          : Math.max(12, Math.min(28, Math.round(vh * 0.026)))
+      const minTop = isLandscape
+        ? vh <= 520
+          ? vh * 0.2
+          : vh * 0.26
+        : vh * 0.34
+      const desiredTop = Math.max(
+        minTop,
+        Math.round(vh - bottomPad - listBottomOffset)
+      )
+      layer.style.top = `${desiredTop}px`
+    }
+
+    updatePosition()
+    const raf1 = requestAnimationFrame(updatePosition)
+    const ro =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(updatePosition)
+        : null
+    if (ro && filesLayerRef.current) ro.observe(filesLayerRef.current)
+    if (ro && filesListRef.current) ro.observe(filesListRef.current)
+    window.addEventListener("resize", updatePosition, { passive: true })
+    window.addEventListener("orientationchange", updatePosition, {
+      passive: true,
+    })
+    window.visualViewport?.addEventListener("resize", updatePosition)
+    document.fonts?.ready.then(updatePosition).catch(() => {})
+
+    return () => {
+      cancelAnimationFrame(raf1)
+      ro?.disconnect()
+      window.removeEventListener("resize", updatePosition)
+      window.removeEventListener("orientationchange", updatePosition)
+      window.visualViewport?.removeEventListener("resize", updatePosition)
+    }
+  }, [])
+
+  // Card 1 -> Card 2 sticky scroll scale-back
+  useEffect(() => {
+    if (typeof window === "undefined") return
+    const reducedMotion = window.matchMedia(
+      "(prefers-reduced-motion: reduce)"
+    ).matches
+    if (reducedMotion) return
+
+    let rafId: number | null = null
+    const updateScroll = () => {
+      const c1Inner = card1InnerRef.current
+      const c2 = card2Ref.current
+      if (!c1Inner || !c2) return
+      const r1 = c1Inner.getBoundingClientRect()
+      const r2 = c2.getBoundingClientRect()
+      const overlapDist = Math.max(0, r1.bottom - r2.top)
+      const ratio = Math.min(
+        1,
+        Math.max(0, overlapDist / Math.max(1, r1.height))
+      )
+      const scale = 1 - ratio * 0.032
+      const opacity = 1 - ratio * 0.25
+      c1Inner.style.transform = `translate3d(0, 0, 0) scale(${scale.toFixed(4)})`
+      c1Inner.style.opacity = opacity.toFixed(3)
+    }
+
+    const schedule = () => {
+      if (rafId !== null) return
+      rafId = window.requestAnimationFrame(() => {
+        rafId = null
+        updateScroll()
+      })
+    }
+
+    window.addEventListener("scroll", schedule, { passive: true })
+    document.addEventListener("scroll", schedule, {
+      passive: true,
+      capture: true,
+    })
+    window.addEventListener("resize", schedule, { passive: true })
+    updateScroll()
+
+    return () => {
+      if (rafId !== null) window.cancelAnimationFrame(rafId)
+      window.removeEventListener("scroll", schedule)
+      document.removeEventListener("scroll", schedule, { capture: true })
+      window.removeEventListener("resize", schedule)
+    }
+  }, [isPortrait])
+
+  const blueProgress = phaseProgress(scrollP, 0.02, 0.26)
+  const filesProgress = phaseProgress(scrollP, 0.26, 0.54)
+  const pinkProgress = phaseProgress(scrollP, 0.54, 0.8)
+
+  const blueTranslateVh = (1 - blueProgress) * 72
+  const filesTranslateVh = (1 - filesProgress) * 76
+
+  const heroBgNode = unwrapSlot(heroBackground)
+  const pinkFolderNode = unwrapSlot(pinkFolder)
+  const notebookNode = unwrapSlot(notebook)
+  const visualLinkNode = unwrapSlot(visualLink)
+  const visualIconsNode = unwrapSlot(visualIcons)
+  const retroTvNode = unwrapSlot(retroTv)
+  const avLinkNode = unwrapSlot(avLink)
+  const avIconsNode = unwrapSlot(avIcons)
+  const footerNode = unwrapSlot(footer)
+
+  return (
+    <div className="cyra-page-root">
+      <style>{CYRA_STYLES}</style>
+
+      {/* Code 1: Sticky Hero + Blue Folder + Paperclipped Files + Pink Folder Slot */}
+      <section
+        id="home"
+        className="portfolio-scroll-track"
+        ref={trackRef}
+        aria-label="CYRA Portfolio Hero and Introduction"
+      >
+        <div className="portfolio-sticky-stage">
+          {/* Layer 1: Hero Background Slot */}
+          <section className="hero" aria-label="CYRA portfolio hero">
+            <div
+              className="brush-stage"
+              data-native-cursor="true"
+              aria-label="Hero background slot"
+            >
+              {heroBgNode ? (
+                <div className="hero-bg-slot cp-slot-fill">{heroBgNode}</div>
+              ) : (
+                <div className="hero-bg-slot cp-slot-placeholder cp-slot-placeholder--light">
+                  <span className="cp-slot-label cp-mono">
+                    Hero BG slot (Framer)
+                  </span>
+                </div>
+              )}
+            </div>
+          </section>
+
+          {/* Layer 2: Blue Folder */}
+          <div
+            ref={blueLayerRef}
+            className="blue-folder-layer"
+            style={{
+              transform: `translate3d(0, ${blueTranslateVh.toFixed(2)}vh, 0)`,
+              visibility: blueProgress <= 0.001 ? "hidden" : "visible",
+            }}
+            data-native-cursor="true"
+            aria-label="About Cyra"
+          >
+            <div ref={blueFrameRef} className="blue-folder-frame">
+              <img
+                src={folderSrc}
+                alt="Blue textured portfolio folder"
+                className="blue-folder-img"
+                referrerPolicy="no-referrer"
+                draggable={false}
+                onError={() => {
+                  if (folderSrc !== FOLDER1_PRIMARY)
+                    setFolderSrc(FOLDER1_PRIMARY)
+                }}
+              />
+              <div ref={blueCopyRef} className="blue-folder-copy">
+                <div className="blue-folder-inner">
+                  <h2 className="blue-folder-headline">
+                    <span className="blue-folder-line">
+                      With an eye for form
+                    </span>
+                    <span className="blue-folder-line">
+                      and a heart for stories,
+                    </span>
+                  </h2>
+                  <p className="blue-folder-body">
+                    Cyra works across film, photography, and design, with the
+                    goal of exploring new ways to{" "}
+                    <span className="blue-folder-accent">
+                      translate stories into experiences
+                    </span>{" "}
+                    beyond creative possibilities and norms.
+                  </p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Layer 3: Paperclipped Files */}
+          <div
+            ref={filesLayerRef}
+            className="files-layer"
+            style={{
+              transform: `translate3d(0, ${filesTranslateVh.toFixed(2)}vh, 0)`,
+              visibility: filesProgress <= 0.001 ? "hidden" : "visible",
+            }}
+            data-native-cursor="true"
+            aria-label="Disciplines and experiences"
+          >
+            <div className="files-frame">
+              <img
+                src={filesSrc}
+                alt="Paperclipped portfolio sheets with light blue experiences note"
+                className="files-img"
+                referrerPolicy="no-referrer"
+                draggable={false}
+                onError={() => {
+                  if (filesSrc !== FILES4_OPTIMIZED)
+                    setFilesSrc(FILES4_OPTIMIZED)
+                }}
+              />
+
+              <div ref={filesListRef} className="files-list">
+                {DISCIPLINES.map((item) => (
+                  <div className="files-row" key={item.index}>
+                    <span className="files-index">{item.index}</span>
+                    <div className="files-content">
+                      <h3 className="files-heading">{item.title}</h3>
+                      <p className="files-desc">{item.description}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <a
+                className="files-cta"
+                href="https://cyrabd.wixsite.com/portfolio/experiences"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="View Experiences (opens in new tab)"
+              >
+                <span className="files-cta-kicker">view</span>
+                <span className="files-cta-main">
+                  <span>Experiences</span>
+                  <svg
+                    className="invite-chevron files-cta-chevron"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M8.5 5L16 12L8.5 19"
+                      stroke="#000000"
+                      strokeWidth="4.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                </span>
+              </a>
+            </div>
+          </div>
+
+          {/* Layer 4: Pink Folder Slot */}
+          <div
+            className="pink-folder-root pink-folder-slot-root"
+            data-native-cursor="true"
+            style={{
+              transform: `translate3d(0, ${((1 - pinkProgress) * 100).toFixed(2)}%, 0)`,
+              visibility: pinkProgress <= 0.002 ? "hidden" : "visible",
+              pointerEvents: pinkProgress > 0.25 ? "auto" : "none",
+            }}
+          >
+            {pinkFolderNode ? (
+              <div className="cp-slot-fill">{pinkFolderNode}</div>
+            ) : (
+              <div className="cp-slot-fill cp-slot-placeholder cp-slot-placeholder--light">
+                <span className="cp-slot-label cp-mono">
+                  Pink Folder slot (Framer)
+                </span>
+              </div>
+            )}
+          </div>
+        </div>
+      </section>
+
+      {/* Code 2: In Focus & In Motion */}
+      <section
+        className="cp-root"
+        data-native-cursor="true"
+        aria-label="Selected Works"
+      >
+        {/* PART 1: In Focus */}
+        <section
+          id="visual"
+          aria-labelledby="card-visual-heading"
+          className={isPortrait ? "cp-card1-portrait" : "cp-card1-land"}
+        >
+          {isPortrait ? (
+            <div ref={card1InnerRef} className="cp-c1p-inner">
+              <h2 id="card-visual-heading" className="cp-c1p-heading">
+                In Focus
+              </h2>
+              <div className="cp-c1p-notebook">
+                <div className="cp-c1p-notebook-fit">
+                  {notebookNode ?? (
+                    <div className="cp-slot-fill cp-slot-placeholder">
+                      <span className="cp-slot-label cp-mono">
+                        Notebook slot (Framer)
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+              <div className="cp-c1p-carousel">
+                {visualIconsNode ?? (
+                  <div className="cp-slot-fill cp-slot-placeholder">
+                    <span className="cp-slot-label cp-mono">
+                      Visual Icons slot
+                    </span>
+                  </div>
+                )}
+              </div>
+              <div className="cp-c1p-works">
+                {visualLinkNode ? (
+                  <div className="cp-works-slot-c1p">{visualLinkNode}</div>
+                ) : (
+                  <a
+                    href="https://cyrabd.wixsite.com/portfolio/visual"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="cp-works-link cp-works-link--dark"
+                  >
+                    <span>visual works</span>
+                    <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                      <path
+                        d="M8.5 5L16 12L8.5 19"
+                        stroke="currentColor"
+                        strokeWidth="3.2"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
+                    </svg>
+                  </a>
+                )}
+              </div>
+              <p className="cp-c1p-body">
+                Every image has a world to tell. Flip through a collection of
+                the ones I&apos;ve built.
+              </p>
+              <p className="cp-c1p-years cp-mono">2022 - 2026</p>
+              <div className="cp-c1p-cta-row">
+                <h3 className="cp-c1p-offline">offline portfolio</h3>
+                <a href={emailUrl} className="cp-copy-btn cp-mono">
+                  SEND ME A COPY
+                </a>
+              </div>
+            </div>
+          ) : (
+            <div ref={card1InnerRef} className="cp-c1l-inner">
+              <h2 id="card-visual-heading" className="cp-c1l-heading">
+                In Focus
+              </h2>
+              <div className="cp-c1l-col">
+                <div className="cp-c1l-works">
+                  {visualLinkNode ? (
+                    <div className="cp-works-slot-c1l">{visualLinkNode}</div>
+                  ) : (
+                    <a
+                      href="https://cyrabd.wixsite.com/portfolio/visual"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="cp-works-link cp-works-link--dark"
+                    >
+                      <span>visual works</span>
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path
+                          d="M8.5 5L16 12L8.5 19"
+                          stroke="currentColor"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </a>
+                  )}
+                </div>
+                <p className="cp-c1l-body">
+                  Every image has a world to tell. Flip through a collection of
+                  the ones I&apos;ve built.
+                </p>
+                <p className="cp-c1l-years cp-mono">2022 - 2026</p>
+                <div className="cp-c1l-carousel">
+                  {visualIconsNode ?? (
+                    <div className="cp-slot-fill cp-slot-placeholder">
+                      <span className="cp-slot-label cp-mono">
+                        Visual Icons slot
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <h3 className="cp-c1l-offline">offline portfolio</h3>
+                <a href={emailUrl} className="cp-copy-btn cp-mono">
+                  SEND ME A COPY
+                </a>
+              </div>
+              <div className="cp-c1l-notebook">
+                <div className="cp-c1l-notebook-fit">
+                  {notebookNode ?? (
+                    <div className="cp-slot-fill cp-slot-placeholder">
+                      <span className="cp-slot-label cp-mono">
+                        Notebook slot (Framer)
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+          )}
+        </section>
+
+        <div className="cp-hold-spacer" aria-hidden="true" />
+
+        {/* PART 2: In Motion */}
+        <div className={isPortrait ? "cp-c2-wrap-portrait" : "cp-c2-wrap-land"}>
+          <section
+            id="audiovisual"
+            ref={card2Ref}
+            aria-labelledby="card-audiovisual-heading"
+            className={isPortrait ? "cp-card2-portrait" : "cp-card2-land"}
+            style={{ backgroundImage: `url('${blueBgUrl}')` }}
+          >
+            {isPortrait ? (
+              <div className="cp-c2p-inner">
+                <h2 id="card-audiovisual-heading" className="cp-c2p-heading">
+                  In Motion
+                </h2>
+                <div className="cp-c2p-tv">
+                  {retroTvNode ?? (
+                    <div className="cp-slot-fill cp-slot-placeholder cp-slot-placeholder--light">
+                      <span className="cp-slot-label cp-mono">
+                        Retro TV slot (Framer)
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="cp-c2p-carousel">
+                  {avIconsNode ?? (
+                    <div className="cp-slot-fill cp-slot-placeholder cp-slot-placeholder--light">
+                      <span className="cp-slot-label cp-mono">
+                        AV Icons slot
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="cp-c2p-works">
+                  {avLinkNode ? (
+                    <div className="cp-works-slot-c2p">{avLinkNode}</div>
+                  ) : (
+                    <a
+                      href="https://cyrabd.wixsite.com/portfolio/audiovisual"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="cp-works-link cp-works-link--light"
+                    >
+                      <span>audiovisual works</span>
+                      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                        <path
+                          d="M8.5 5L16 12L8.5 19"
+                          stroke="currentColor"
+                          strokeWidth="3.2"
+                          strokeLinecap="round"
+                          strokeLinejoin="round"
+                        />
+                      </svg>
+                    </a>
+                  )}
+                </div>
+                <p className="cp-c2p-body">
+                  Bringing together different disciplines to give moving–images
+                  a life of its own.
+                </p>
+                <p className="cp-c2p-years cp-mono">2024 - 2026</p>
+              </div>
+            ) : (
+              <div className="cp-c2l-inner">
+                <div className="cp-c2l-tv">
+                  {retroTvNode ?? (
+                    <div className="cp-slot-fill cp-slot-placeholder cp-slot-placeholder--light">
+                      <span className="cp-slot-label cp-mono">
+                        Retro TV slot (Framer)
+                      </span>
+                    </div>
+                  )}
+                </div>
+                <div className="cp-c2l-col">
+                  <h2 id="card-audiovisual-heading" className="cp-c2l-heading">
+                    In Motion
+                  </h2>
+                  <div className="cp-c2l-works">
+                    {avLinkNode ? (
+                      <div className="cp-works-slot-c2l">{avLinkNode}</div>
+                    ) : (
+                      <a
+                        href="https://cyrabd.wixsite.com/portfolio/audiovisual"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="cp-works-link cp-works-link--light"
+                      >
+                        <span>audiovisual works</span>
+                        <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+                          <path
+                            d="M8.5 5L16 12L8.5 19"
+                            stroke="currentColor"
+                            strokeWidth="3.2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                          />
+                        </svg>
+                      </a>
+                    )}
+                  </div>
+                  <p className="cp-c2l-body">
+                    Bringing together different disciplines
+                    <br />
+                    to give moving–images a life of its own.
+                  </p>
+                  <p className="cp-c2l-years cp-mono">2024 - 2026</p>
+                  <div className="cp-c2l-carousel">
+                    {avIconsNode ?? (
+                      <div className="cp-slot-fill cp-slot-placeholder cp-slot-placeholder--light">
+                        <span className="cp-slot-label cp-mono">
+                          AV Icons slot
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+          </section>
+        </div>
+      </section>
+
+      {/* Footer Slot */}
+      <div
+        className="cyra-footer-slot"
+        data-native-cursor="true"
+        aria-label="Footer slot"
+      >
+        {footerNode ? (
+          footerNode
+        ) : (
+          <div className="cyra-footer-slot-empty cp-slot-placeholder cp-slot-placeholder--light">
+            <span className="cp-slot-label cp-mono">Footer slot (Framer)</span>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}
+
+addPropertyControls(CyraFullHomepage, {
+  heroBackground: {
+    type: ControlType.ComponentInstance,
+    title: "Hero BG",
+  },
+  pinkFolder: {
+    type: ControlType.ComponentInstance,
+    title: "Pink Folder",
+  },
+  notebook: {
+    type: ControlType.ComponentInstance,
+    title: "Notebook",
+  },
+  visualLink: {
+    type: ControlType.ComponentInstance,
+    title: "Visual Link",
+  },
+  visualIcons: {
+    type: ControlType.ComponentInstance,
+    title: "Visual Icons",
+  },
+  retroTv: {
+    type: ControlType.ComponentInstance,
+    title: "Retro TV",
+  },
+  avLink: {
+    type: ControlType.ComponentInstance,
+    title: "AV Link",
+  },
+  avIcons: {
+    type: ControlType.ComponentInstance,
+    title: "AV Icons",
+  },
+  footer: {
+    type: ControlType.ComponentInstance,
+    title: "Footer",
+  },
+  blueBgUrl: {
+    type: ControlType.Image,
+    title: "Blue Card BG",
+  },
+  emailUrl: {
+    type: ControlType.String,
+    title: "Email Link",
+    defaultValue:
+      "mailto:cyra.dematawaran@gmail.com?subject=Offline%20Portfolio%20Copy",
+  },
+})
+
+const CYRA_STYLES = `
+@import url('https://fonts.googleapis.com/css2?family=Geist+Mono:wght@400;500;600;700&family=Google+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap');
+
+.cyra-page-root {
+  --cyra-accent: #d9469b;
+  --cyra-plum: #67183f;
+  --font-sans: "Google Sans", "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  position: relative;
+  width: 100%;
+  background-color: #050505;
+  color: #000000;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  overflow-x: clip;
+  box-sizing: border-box;
+}
+
+.cyra-page-root *,
+.cyra-page-root *::before,
+.cyra-page-root *::after {
+  box-sizing: border-box;
+}
+
+/* Scroll track & sticky stage */
+.portfolio-scroll-track {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 380vh;
+  background-color: #050505;
+}
+
+.portfolio-sticky-stage {
+  position: sticky;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100svh;
+  height: 100dvh;
+  overflow: hidden;
+  background-color: #050505;
+}
+
+/* Hero BG slot */
+.hero {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: #050505;
+  overflow: hidden;
+  z-index: 1;
+}
+
+.brush-stage {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  background: transparent;
+  overflow: hidden;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  cursor: auto;
+}
+
+/* Blue Folder */
+.blue-folder-layer {
+  position: absolute;
+  left: -3.5%;
+  right: -3.5%;
+  top: calc(44% - 10.486vw);
+  z-index: 12;
+  pointer-events: auto;
+  will-change: transform;
+  transform-origin: 50% 0%;
+  cursor: auto;
+}
+
+.blue-folder-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1200 / 2133;
+  container-type: inline-size;
+  transform: rotate(-1.9deg);
+  transform-origin: 50% 0%;
+}
+
+.blue-folder-img {
+  display: block;
+  width: 100%;
+  height: auto;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 -10px 28px rgba(0, 0, 0, 0.35));
+}
+
+.blue-folder-copy {
+  position: absolute;
+  left: 4.5%;
+  top: 13.8cqw;
+  width: 48%;
+  height: calc(56svh - 4.28vw);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 0 2cqw min(3.8cqw, 7.3svh);
+  z-index: 2;
+  color: #000000;
+  transform: rotate(1.9deg);
+  transform-origin: top left;
+}
+
+.blue-folder-inner {
+  width: fit-content;
+  max-width: 100%;
+  margin: auto 0;
+}
+
+.blue-folder-headline {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(24px, min(3.8cqw, 7.3svh), 174px);
+  line-height: 1.03;
+  letter-spacing: -0.028em;
+  color: #000000;
+  margin: 0 0 min(1.7cqw, 2.5svh) 0;
+}
+
+.blue-folder-line {
+  display: block;
+  white-space: nowrap;
+}
+
+.blue-folder-body {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: clamp(14px, min(1.98cqw, 3.6svh), 90px);
+  line-height: 1.4;
+  letter-spacing: -0.012em;
+  color: #000000;
+  margin: 0;
+  max-width: 39ch;
+}
+
+.blue-folder-accent {
+  color: var(--cyra-plum);
+  font-weight: 500;
+}
+
+/* Paperclipped Files */
+.files-layer {
+  position: absolute;
+  right: -2%;
+  top: 39%;
+  width: min(55vw, 102svh, 2200px);
+  z-index: 15;
+  pointer-events: auto;
+  will-change: transform;
+  transform-origin: 50% 0%;
+  cursor: auto;
+}
+
+.files-frame {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 3191 / 3944;
+  container-type: inline-size;
+  transform: rotate(-4.5deg);
+  transform-origin: 55% 25%;
+}
+
+.files-img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  user-select: none;
+  -webkit-user-drag: none;
+  filter: drop-shadow(0 12px 26px rgba(0, 0, 0, 0.24));
+}
+
+.files-list {
+  position: absolute;
+  left: 20.2%;
+  top: 12%;
+  width: 39.5%;
+  display: flex;
+  flex-direction: column;
+  gap: 3.8cqw;
+  color: #000000;
+  transform: rotate(3deg);
+  transform-origin: top left;
+  z-index: 2;
+}
+
+.files-row {
+  display: grid;
+  grid-template-columns: 4.8cqw 1fr;
+  align-items: center;
+  column-gap: 1.2cqw;
+}
+
+.files-row:nth-child(1) {
+  padding-right: 15%;
+}
+
+.files-row:nth-child(2) {
+  padding-right: 9%;
+}
+
+.files-index {
+  font-family: var(--font-mono);
+  font-weight: 500;
+  font-size: clamp(10.5px, 2.15cqw, 62px);
+  letter-spacing: 0.01em;
+  font-variant-numeric: tabular-nums;
+  color: #000000;
+  line-height: 1;
+  text-align: left;
+  align-self: center;
+  padding-top: 0.4cqw;
+}
+
+.files-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5cqw;
+}
+
+.files-heading {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(15px, 3.92cqw, 114px);
+  line-height: 0.98;
+  letter-spacing: -0.025em;
+  color: #000000;
+  margin: 0;
+  text-transform: uppercase;
+}
+
+.files-desc {
+  font-family: var(--font-sans);
+  font-weight: 400;
+  font-size: clamp(10px, 1.98cqw, 57px);
+  line-height: 1.3;
+  letter-spacing: -0.008em;
+  color: #000000;
+  margin: 0;
+}
+
+.files-cta {
+  position: absolute;
+  left: 58.2%;
+  top: 19%;
+  width: 38.5%;
+  height: 21.5%;
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  text-decoration: none;
+  color: #000000;
+  transform: rotate(-7.2deg);
+  transform-origin: center center;
+  cursor: pointer;
+  padding: 1.5cqw 1.6cqw 1.5cqw 2cqw;
+  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1), opacity 180ms ease;
+}
+
+.files-cta:hover {
+  transform: rotate(-7.2deg) translateY(-2px) scale(1.035);
+  opacity: 0.8;
+}
+
+@keyframes invite-chevron-bounce {
+  0%, 22%, 100% { transform: translateX(0px); }
+  42% { transform: translateX(6px); }
+  56% { transform: translateX(2px); }
+  72% { transform: translateX(6px); }
+}
+
+.invite-chevron {
+  flex-shrink: 0;
+  animation: invite-chevron-bounce 2.4s ease-in-out infinite;
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.files-cta:hover .invite-chevron {
+  animation-play-state: paused;
+  transform: translateX(6px);
+}
+
+.files-cta:focus-visible {
+  outline: 2px solid #000000;
+  outline-offset: 4px;
+  border-radius: 6px;
+}
+
+.files-cta-kicker {
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(13px, 3.55cqw, 98px);
+  line-height: 1.02;
+  letter-spacing: -0.025em;
+  color: #000000;
+}
+
+.files-cta-main {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.7cqw;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(14px, 4cqw, 112px);
+  line-height: 1.02;
+  letter-spacing: -0.03em;
+  color: #000000;
+  white-space: nowrap;
+}
+
+.files-cta-chevron {
+  width: 0.6em;
+  height: 0.6em;
+  flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .invite-chevron {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Tier A: Tablet Landscape & Compact Laptops */
+@media (orientation: landscape) and (min-width: 960px) and (max-width: 1400px) and (min-height: 521px) {
+  .blue-folder-layer { top: calc(44% - 10.486vw); }
+  .blue-folder-copy { left: 4.5%; top: 13.8cqw; width: 48%; padding: 0 2cqw min(3.78cqw, 7.1svh); }
+  .blue-folder-headline { font-size: clamp(24px, min(3.78cqw, 7.1svh), 62px); margin-bottom: min(1.8cqw, 2.4svh); }
+  .blue-folder-body { font-size: clamp(16.5px, min(2.12cqw, 3.55svh), 34px); line-height: 1.42; max-width: 38ch; }
+  .files-layer { right: -2%; top: 38%; width: min(55.5vw, 102svh); }
+  .files-list { left: 20.2%; top: 12%; width: 39.5%; gap: 4.4cqw; }
+  .files-heading { font-size: clamp(17px, 4cqw, 50px); }
+  .files-desc { font-size: clamp(11.5px, 2.06cqw, 26px); line-height: 1.32; }
+  .files-index { font-size: clamp(10.5px, 2.18cqw, 26px); }
+  .files-row:nth-child(1) { padding-right: 16%; }
+  .files-row:nth-child(2) { padding-right: 9.5%; }
+}
+
+/* Tier B: Portrait Tablets */
+@media (min-width: 640px) and (orientation: portrait) {
+  .blue-folder-layer { left: -6%; right: -6%; top: 35%; }
+  .blue-folder-img { min-height: 73svh; object-fit: cover; object-position: top left; }
+  .blue-folder-copy { left: 11.5%; top: 14.5cqw; width: 77%; height: calc(65svh - 4.7vw); padding: 0 3.5cqw 6cqw; }
+  .blue-folder-headline { font-size: clamp(27px, 5.95cqw, 60px); margin-bottom: 3.2cqw; }
+  .blue-folder-body { font-size: clamp(19.5px, 3.95cqw, 38px); line-height: 1.46; max-width: 32ch; }
+  .files-layer { right: -3.5%; top: 39%; width: min(92vw, 880px); }
+  .files-list { left: 21.5%; top: 13%; width: 38%; gap: 3.7cqw; }
+  .files-row { grid-template-columns: 5.4cqw 1fr; column-gap: 1.3cqw; }
+  .files-row:nth-child(1) { padding-right: 16%; }
+  .files-row:nth-child(2) { padding-right: 10%; }
+  .files-index { font-size: clamp(12.5px, 2.4cqw, 24px); }
+  .files-heading { font-size: clamp(19px, 4.15cqw, 40px); line-height: 1.02; }
+  .files-desc { font-size: clamp(12.5px, 2.25cqw, 22px); line-height: 1.38; }
+  .files-cta { left: 59%; top: 19%; width: 35.5%; }
+}
+
+/* Tier C: Portrait Phones */
+@media (max-width: 639px) and (orientation: portrait) {
+  .blue-folder-layer { left: -8%; right: -8%; top: 39%; }
+  .blue-folder-img { min-height: 69svh; object-fit: cover; object-position: top left; }
+  .blue-folder-copy { left: 12%; top: 14.8cqw; width: 76%; height: calc(61svh - 5.2vw); padding: 0 3.5cqw 5.8cqw; }
+  .blue-folder-headline { font-size: clamp(19px, 5.85cqw, 34px); margin-bottom: 3.2cqw; }
+  .blue-folder-body { font-size: clamp(16px, 4.45cqw, 25px); line-height: 1.48; max-width: 27ch; }
+  .files-layer { right: -4%; top: 41.5%; width: 102vw; }
+  .files-frame { transform: rotate(-3.2deg); }
+  .files-list { left: 20.5%; top: 12%; width: 39%; gap: 5.8cqw; }
+  .files-row { grid-template-columns: 5cqw 1fr; column-gap: 1.1cqw; }
+  .files-row:nth-child(1) { padding-right: 16%; }
+  .files-row:nth-child(2) { padding-right: 9%; }
+  .files-index { font-size: clamp(10px, 2.25cqw, 15px); }
+  .files-heading { font-size: clamp(15px, 3.95cqw, 23px); line-height: 1.02; }
+  .files-desc { font-size: clamp(10px, 2.08cqw, 13.5px); line-height: 1.3; }
+  .files-cta { left: 59%; top: 18.8%; width: 36.5%; }
+}
+
+@media (max-width: 639px) and (orientation: portrait) and (max-height: 720px) {
+  .blue-folder-copy { top: 14.2cqw; }
+  .blue-folder-body { font-size: clamp(15.5px, 4.4cqw, 21px); line-height: 1.44; }
+  .files-layer { top: 37.5%; width: 96vw; }
+  .files-list { gap: 4.2cqw; }
+}
+
+/* Tier D: Mobile Landscape & Short Desktops */
+@media (orientation: landscape) and (max-height: 520px) {
+  .blue-folder-layer { left: -3.5%; right: -3.5%; top: calc(39% - 10.486vw); }
+  .blue-folder-copy { left: 4.5%; top: 13.8cqw; width: 48%; height: calc(61svh - 4.28vw); padding: 0 1.8cqw min(3.48cqw, 7.1svh); }
+  .blue-folder-headline { font-size: clamp(15px, min(3.48cqw, 7.1svh), 38px); margin-bottom: min(1.3cqw, 2svh); }
+  .blue-folder-body { font-size: clamp(10.5px, min(1.7cqw, 3.4svh), 18.5px); line-height: 1.32; max-width: 39ch; }
+  .files-layer { right: -1.5%; top: 24.5%; width: min(53.5vw, 134svh); }
+  .files-list { left: 20.2%; top: 12%; width: 39.5%; gap: 3.1cqw; }
+  .files-row { grid-template-columns: 4.7cqw 1fr; column-gap: 1cqw; }
+  .files-row:nth-child(1) { padding-right: 16%; }
+  .files-row:nth-child(2) { padding-right: 9%; }
+  .files-index { font-size: clamp(9px, 1.9cqw, 16px); }
+  .files-heading { font-size: clamp(12px, 3.32cqw, 30px); line-height: 1; }
+  .files-desc { font-size: clamp(8.5px, 1.72cqw, 15px); line-height: 1.24; }
+  .files-cta { left: 58.5%; top: 18%; width: 38.5%; height: 22%; }
+  .files-cta-kicker { font-size: clamp(10px, 3.2cqw, 30px); }
+  .files-cta-main { font-size: clamp(11px, 3.6cqw, 34px); }
+}
+
+@media (orientation: landscape) and (min-height: 521px) and (max-height: 620px) {
+  .blue-folder-layer { top: calc(40% - 10.486vw); }
+  .blue-folder-copy { left: 4.5%; top: 13.8cqw; width: 48%; height: calc(60svh - 4.28vw); padding: 0 1.8cqw min(3.55cqw, 7svh); }
+  .blue-folder-headline { font-size: clamp(19px, min(3.55cqw, 7svh), 48px); margin-bottom: min(1.5cqw, 2.2svh); }
+  .blue-folder-body { font-size: clamp(12px, min(1.82cqw, 3.45svh), 24px); line-height: 1.34; max-width: 39ch; }
+  .files-layer { top: 28%; width: min(55vw, 126svh); }
+  .files-list { top: 12%; gap: 3.7cqw; }
+  .files-row:nth-child(1) { padding-right: 16%; }
+  .files-row:nth-child(2) { padding-right: 9%; }
+}
+
+/* Tier E: Large Desktop / 2K / 4K / Ultrawide */
+@media (min-width: 1920px) and (orientation: landscape) {
+  .blue-folder-layer { top: calc(44% - 10.486vw); }
+  .blue-folder-copy { left: 4.5%; top: 13.8cqw; width: 48%; padding: 0 2cqw min(3.75cqw, 7.2svh); }
+  .blue-folder-headline { font-size: clamp(58px, min(3.75cqw, 7.2svh), 162px); margin-bottom: min(1.6cqw, 2.4svh); }
+  .blue-folder-body { font-size: clamp(27px, min(1.94cqw, 3.55svh), 82px); line-height: 1.4; max-width: 39ch; }
+  .files-layer { top: 39%; width: min(55vw, 102svh, 2200px); }
+  .files-list { left: 20.2%; top: 12%; width: 39.5%; gap: 3.8cqw; }
+}
+
+@media (min-width: 2560px) and (orientation: landscape) {
+  .blue-folder-layer { top: calc(44% - 10.486vw); }
+  .files-layer { top: 39%; width: min(53vw, 100svh, 2400px); }
+}
+
+@media (min-width: 1200px) and (min-aspect-ratio: 19/10) {
+  .blue-folder-layer { top: calc(42% - 10.486vw); }
+  .blue-folder-copy { height: calc(58svh - 4.28vw); padding-bottom: min(3.6cqw, 6.9svh); }
+  .blue-folder-headline { font-size: clamp(34px, min(3.6cqw, 6.9svh), 152px); margin-bottom: min(1.5cqw, 2.2svh); }
+  .blue-folder-body { font-size: clamp(19px, min(1.85cqw, 3.4svh), 70px); line-height: 1.36; max-width: 40ch; }
+  .files-layer { top: 36%; width: min(53vw, 100svh, 2200px); }
+  .files-list { top: 11.8%; gap: 3.2cqw; }
+}
+
+/* Slot helpers */
+.cp-slot-fill {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+}
+
+.cp-slot-fill > * {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.hero-bg-slot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.pink-folder-slot-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 25;
+  pointer-events: none;
+}
+
+/* Code 2: PortfolioSections */
+.cp-root {
+  position: relative;
+  z-index: 2;
+  isolation: isolate;
+  width: 100%;
+  background: #ffffff;
+  color: #000000;
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  box-sizing: border-box;
+}
+
+.cp-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cp-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  border: 1px solid #12446c;
+  color: #12446c;
+  text-decoration: none;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  transition: background-color 0.2s ease, color 0.2s ease;
+  flex-shrink: 0;
+}
+
+.cp-copy-btn:hover {
+  background: #12446c;
+  color: #ffffff;
+}
+
+.cp-works-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  font-family: var(--font-sans);
+  font-weight: 700;
+  font-size: clamp(16px, 1.8vw, 24px);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: transform 180ms ease, opacity 180ms ease;
+}
+
+.cp-works-link svg {
+  width: 0.7em;
+  height: 0.7em;
+  flex-shrink: 0;
+}
+
+.cp-works-link:hover {
+  transform: translateX(4px);
+  opacity: 0.78;
+}
+
+.cp-works-link--dark {
+  color: #12446c;
+}
+
+.cp-works-link--light {
+  color: #ffffff;
+}
+
+.cp-works-slot-c1p > *,
+.cp-works-slot-c1l > *,
+.cp-works-slot-c2p > *,
+.cp-works-slot-c2l > * {
+  position: relative !important;
+  inset: auto !important;
+  transform: none !important;
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.cp-works-slot-c1p {
+  position: relative;
+  flex-shrink: 0;
+  margin: 8px auto 0;
+  width: clamp(205px, 54vw, 300px);
+  height: clamp(28px, 7.2vw, 40px) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.cp-works-slot-c1l {
+  position: relative;
+  flex-shrink: 0;
+  width: clamp(140px, min(16vw, 32svh), 230px);
+  height: clamp(22px, min(2.4vw, 4.8svh), 34px) !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: visible;
+}
+
+.cp-works-slot-c2p {
+  position: relative;
+  flex-shrink: 0;
+  margin: 8px auto 0;
+  width: clamp(235px, 64vw, 340px);
+  height: clamp(24px, 6.4vw, 34px) !important;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible;
+}
+
+.cp-works-slot-c2l {
+  position: relative;
+  flex-shrink: 0;
+  margin-top: 8px;
+  width: clamp(160px, min(19vw, 38svh), 275px);
+  height: clamp(20px, min(2.1vw, 4.2svh), 30px) !important;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: visible;
+}
+
+.cp-slot-placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px dashed rgba(18, 68, 108, 0.22);
+  border-radius: 20px;
+  background: rgba(18, 68, 108, 0.03);
+}
+
+.cp-slot-placeholder--light {
+  border-color: rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.cp-slot-label {
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: rgba(18, 68, 108, 0.55);
+}
+
+.cp-slot-placeholder--light .cp-slot-label {
+  color: rgba(255, 255, 255, 0.72);
+}
+
+/* PART 1 — PORTRAIT */
+.cp-card1-portrait {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  isolation: isolate;
+  display: flex;
+  min-height: 100svh;
+  width: 100%;
+  flex-direction: column;
+  justify-content: center;
+  overflow-x: clip;
+  overflow-y: visible;
+  background: #ffffff;
+  padding: 40px 24px;
+}
+
+.cp-c1p-inner {
+  margin: 0 auto;
+  display: flex;
+  width: 100%;
+  max-width: 540px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  transform-origin: center top;
+  will-change: transform;
+}
+
+.cp-c1p-heading {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  margin: 0;
+  font-size: clamp(3.3rem, 15.5vw, 6.8rem);
+  font-weight: 700;
+  line-height: 0.92;
+  letter-spacing: -0.035em;
+  color: #000000;
+}
+
+.cp-c1p-notebook {
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+  margin: -14px auto 0;
+  padding: 8px 12px;
+  height: clamp(285px, 41svh, 470px);
+  width: 100%;
+  overflow: visible !important;
+}
+
+.cp-c1p-notebook-fit {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  transform: scale(0.92);
+  overflow: visible !important;
+}
+
+.cp-c1p-notebook-fit > *,
+.cp-c1p-notebook > * {
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
+}
+
+.cp-c1p-carousel {
+  position: relative;
+  flex-shrink: 0;
+  margin: 6px auto 0;
+  width: min(300px, 84vw);
+  max-width: 100%;
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.cp-c1p-works {
+  position: relative;
+  flex-shrink: 0;
+  margin: 8px auto 0;
+  display: flex;
+  justify-content: center;
+}
+
+.cp-c1p-body {
+  flex-shrink: 0;
+  margin: 12px 0 0;
+  max-width: 26ch;
+  font-size: clamp(16px, 4.4vw, 22px);
+  line-height: 1.32;
+  letter-spacing: -0.005em;
+  color: #000000;
+}
+
+.cp-c1p-years {
+  flex-shrink: 0;
+  margin: 10px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: #000000;
+}
+
+.cp-c1p-cta-row {
+  flex-shrink: 0;
+  margin-top: 24px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+}
+
+.cp-c1p-offline {
+  margin: 0;
+  max-width: 8.5ch;
+  text-align: right;
+  font-size: clamp(20px, 5.4vw, 28px);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -0.02em;
+  color: #12446c;
+}
+
+.cp-c1p-cta-row .cp-copy-btn {
+  padding: 12px 20px;
+  font-size: 11px;
+}
+
+/* PART 1 — LANDSCAPE */
+.cp-card1-land {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  isolation: isolate;
+  display: flex;
+  height: 100svh;
+  min-height: 340px;
+  width: 100%;
+  align-items: center;
+  overflow-x: clip;
+  overflow-y: visible;
+  background: #ffffff;
+  padding: 12px 16px;
+}
+
+.cp-c1l-inner {
+  position: relative;
+  margin: 0 auto;
+  display: flex;
+  height: 100%;
+  max-height: 860px;
+  width: 100%;
+  max-width: 1600px;
+  flex-direction: column;
+  justify-content: center;
+  padding-left: 5%;
+  padding-right: 2%;
+  transform-origin: center top;
+  will-change: transform;
+}
+
+.cp-c1l-heading {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  margin: 0;
+  padding-top: 4px;
+  font-size: clamp(2rem, min(8.8vw, 18svh), 8.8rem);
+  font-weight: 700;
+  line-height: 0.94;
+  letter-spacing: -0.035em;
+  color: #000000;
+}
+
+.cp-c1l-col {
+  position: relative;
+  z-index: 30;
+  margin-top: 8px;
+  display: flex;
+  width: 180px;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+}
+
+.cp-c1l-works {
+  flex-shrink: 0;
+}
+
+.cp-c1l-body {
+  margin: 6px 0 0;
+  max-width: 24ch;
+  font-size: clamp(11px, min(1.42vw, 3.4svh), 21px);
+  line-height: 1.3;
+  letter-spacing: -0.005em;
+  color: #000000;
+}
+
+.cp-c1l-years {
+  margin: 4px 0 0;
+  font-size: clamp(9px, 2.2svh, 12px);
+  letter-spacing: 0.01em;
+  color: #000000;
+}
+
+.cp-c1l-carousel {
+  position: relative;
+  flex-shrink: 0;
+  margin: 6px 0 0 0;
+  width: min(220px, 28vw);
+  max-width: none;
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.cp-c1l-offline {
+  margin: 4px 0 0;
+  font-size: clamp(15px, min(2vw, 4.5svh), 30px);
+  font-weight: 700;
+  line-height: 1.08;
+  letter-spacing: -0.02em;
+  color: #12446c;
+}
+
+.cp-c1l-col .cp-copy-btn {
+  margin-top: 8px;
+  padding: 6px 16px;
+  font-size: clamp(9.5px, 2.4svh, 11px);
+}
+
+.cp-c1l-notebook {
+  pointer-events: auto;
+  position: absolute;
+  top: 4%;
+  right: 4%;
+  bottom: 4%;
+  left: 26%;
+  padding: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: visible !important;
+}
+
+.cp-c1l-notebook-fit {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform-origin: center center;
+  transform: translate3d(7%, 4%, 0) scale(0.97);
+  overflow: visible !important;
+}
+
+.cp-c1l-notebook-fit > *,
+.cp-c1l-notebook > * {
+  width: 100% !important;
+  height: 100% !important;
+  overflow: visible !important;
+}
+
+.cp-c1p-carousel > *,
+.cp-c1l-carousel > *,
+.cp-c2p-carousel > *,
+.cp-c2l-carousel > *,
+.cp-c1p-carousel section,
+.cp-c1l-carousel section,
+.cp-c2p-carousel section,
+.cp-c2l-carousel section {
+  width: 100% !important;
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+}
+
+.cp-hold-spacer {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  height: 70svh;
+  pointer-events: none;
+  background: transparent;
+}
+
+/* PART 2 — PORTRAIT */
+.cp-c2-wrap-portrait {
+  position: relative;
+  z-index: 20;
+  isolation: isolate;
+  padding: 16px;
+}
+
+.cp-card2-portrait {
+  position: sticky;
+  top: 16px;
+  isolation: isolate;
+  display: flex;
+  min-height: calc(100svh - 32px);
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 26px;
+  background-color: #234563;
+  background-size: cover;
+  background-position: center;
+  padding: 36px 24px;
+  text-align: center;
+  color: #ffffff;
+  box-shadow: 0 24px 70px rgba(8, 18, 30, 0.28);
+}
+
+.cp-c2p-inner {
+  position: relative;
+  z-index: 10;
+  margin: 0 auto;
+  display: flex;
+  width: 100%;
+  max-width: 540px;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+
+.cp-c2p-heading {
+  position: relative;
+  z-index: 10;
+  flex-shrink: 0;
+  margin: 0;
+  font-size: clamp(3.2rem, 14.5vw, 6.8rem);
+  font-weight: 700;
+  line-height: 0.95;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.cp-c2p-tv {
+  position: relative;
+  flex-shrink: 0;
+  margin-top: 4px;
+  height: clamp(245px, 35svh, 395px);
+  width: 100%;
+}
+
+.cp-c2p-tv > *,
+.cp-c2l-tv > * {
+  width: 100% !important;
+  height: 100% !important;
+}
+
+.cp-c2p-carousel {
+  position: relative;
+  z-index: 20;
+  flex-shrink: 0;
+  margin: -4px auto 0;
+  width: min(290px, 82vw);
+  max-width: 100%;
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+.cp-c2p-works {
+  position: relative;
+  flex-shrink: 0;
+  margin: 8px auto 0;
+  display: flex;
+  justify-content: center;
+}
+
+.cp-c2p-body {
+  flex-shrink: 0;
+  margin: 12px 0 0;
+  max-width: 27ch;
+  font-size: clamp(15px, 4.2vw, 21px);
+  line-height: 1.35;
+  letter-spacing: -0.005em;
+  color: #ffffff;
+}
+
+.cp-c2p-years {
+  flex-shrink: 0;
+  margin: 10px 0 0;
+  font-size: 11px;
+  letter-spacing: 0.02em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+/* PART 2 — LANDSCAPE */
+.cp-c2-wrap-land {
+  position: relative;
+  z-index: 20;
+  isolation: isolate;
+  padding: 12px;
+}
+
+.cp-card2-land {
+  position: sticky;
+  top: 12px;
+  isolation: isolate;
+  display: flex;
+  height: calc(100svh - 24px);
+  max-height: 920px;
+  min-height: 340px;
+  width: 100%;
+  align-items: center;
+  overflow: hidden;
+  border-radius: 22px;
+  background-color: #234563;
+  background-size: cover;
+  background-position: center;
+  color: #ffffff;
+  box-shadow: 0 24px 70px rgba(8, 18, 30, 0.28);
+}
+
+.cp-c2l-inner {
+  position: relative;
+  z-index: 10;
+  margin: 0 auto;
+  display: flex;
+  height: 100%;
+  width: 100%;
+  max-width: 1600px;
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 16px;
+}
+
+.cp-c2l-tv {
+  position: relative;
+  height: 100%;
+  width: 46%;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: translateY(-10%);
+}
+
+.cp-c2l-col {
+  display: flex;
+  width: 54%;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: center;
+  padding-left: 12px;
+  text-align: left;
+}
+
+.cp-c2l-heading {
+  position: relative;
+  z-index: 10;
+  margin: 0;
+  font-size: clamp(2rem, min(8.5vw, 18svh), 8.4rem);
+  font-weight: 700;
+  line-height: 0.98;
+  letter-spacing: -0.03em;
+  color: #ffffff;
+}
+
+.cp-c2l-works {
+  margin-top: 8px;
+  flex-shrink: 0;
+}
+
+.cp-c2l-body {
+  margin: 8px 0 0;
+  max-width: 34ch;
+  font-size: clamp(11.5px, min(1.48vw, 3.8svh), 22px);
+  line-height: 1.36;
+  letter-spacing: -0.005em;
+  color: #ffffff;
+}
+
+.cp-c2l-years {
+  margin: 6px 0 0;
+  font-size: clamp(9.5px, 2.3svh, 12px);
+  letter-spacing: 0.01em;
+  color: rgba(255, 255, 255, 0.9);
+}
+
+.cp-c2l-carousel {
+  position: relative;
+  flex-shrink: 0;
+  margin: 6px 0 0 0;
+  width: 100%;
+  max-width: 260px;
+  min-height: 52px;
+  padding: 4px 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+  mask-image: linear-gradient(to right, transparent 0%, #000 5%, #000 95%, transparent 100%);
+}
+
+/* Responsive Breakpoints */
+@media (min-width: 640px) {
+  .cp-card1-portrait { padding: 48px; }
+  .cp-c1p-notebook { margin-top: -20px; }
+  .cp-c1p-carousel { width: 340px; }
+  .cp-c1p-years { font-size: 13px; }
+  .cp-c1p-cta-row { margin-top: 32px; gap: 24px; }
+  .cp-c1p-cta-row .cp-copy-btn { padding: 14px 28px; font-size: 12px; }
+  .cp-c2-wrap-portrait { padding: 24px; }
+  .cp-card2-portrait {
+    top: 24px;
+    min-height: calc(100svh - 48px);
+    border-radius: 32px;
+    padding: 48px 40px;
+  }
+  .cp-c2p-carousel { width: 320px; }
+  .cp-c2p-years { font-size: 13px; }
+
+  .cp-card1-land { padding: 12px 24px; }
+  .cp-c1l-col { width: 205px; }
+  .cp-c1l-carousel { width: min(255px, 28vw); }
+  .cp-c2-wrap-land { padding: 16px; }
+  .cp-card2-land {
+    top: 16px;
+    height: calc(100svh - 32px);
+    border-radius: 28px;
+  }
+  .cp-c2l-inner { padding: 0 24px; }
+  .cp-c2l-carousel { max-width: 300px; }
+}
+
+@media (min-width: 768px) {
+  .cp-c1p-inner, .cp-c2p-inner { max-width: 680px; }
+  .cp-c2-wrap-portrait { padding: 32px; }
+  .cp-card2-portrait {
+    top: 32px;
+    min-height: calc(100svh - 64px);
+  }
+  .cp-c1l-inner { padding-left: 9%; }
+  .cp-c1l-notebook { top: 4%; right: 4%; bottom: 4%; left: 26%; }
+}
+
+@media (min-width: 1024px) {
+  .cp-card1-land { padding: 24px 0; }
+  .cp-c1l-inner { padding-left: 9%; padding-right: 3%; }
+  .cp-c1l-heading { padding-top: 16px; }
+  .cp-c1l-col { margin-top: 24px; width: 235px; }
+  .cp-c1l-body { margin-top: 14px; line-height: 1.35; }
+  .cp-c1l-years { margin-top: 10px; }
+  .cp-c1l-carousel { margin-top: 12px; width: min(300px, 28vw); }
+  .cp-c1l-offline { margin-top: 12px; }
+  .cp-c1l-col .cp-copy-btn { margin-top: 16px; padding: 12px 28px; }
+  .cp-c1l-notebook { top: 4%; right: 4%; bottom: 4%; left: 26%; }
+
+  .cp-c2-wrap-land { padding: 24px; }
+  .cp-card2-land {
+    top: 24px;
+    height: calc(100svh - 48px);
+    border-radius: 34px;
+  }
+  .cp-c2l-col { padding-left: 8px; }
+  .cp-c2l-works { margin-top: 16px; }
+  .cp-c2l-body { margin-top: 16px; line-height: 1.38; }
+  .cp-c2l-years { margin-top: 12px; }
+  .cp-c2l-carousel { margin-top: 10px; max-width: 340px; }
+}
+
+@media (min-width: 1280px) {
+  .cp-c1l-col { width: 260px; }
+  .cp-c1l-carousel { width: min(330px, 26vw); }
+  .cp-c2-wrap-land { padding: 28px; }
+  .cp-card2-land {
+    top: 28px;
+    height: calc(100svh - 56px);
+  }
+  .cp-c2l-inner { padding: 0 40px; }
+  .cp-c2l-col { padding-left: 16px; }
+  .cp-c2l-carousel { max-width: 380px; }
+}
+
+/* Footer Slot */
+.cyra-footer-slot {
+  position: relative;
+  z-index: 3;
+  width: 100%;
+  background: transparent;
+}
+
+.cyra-footer-slot > * {
+  width: 100% !important;
+}
+
+.cyra-footer-slot-empty {
+  width: 100%;
+  min-height: 180px;
+  border-radius: 0;
+}
+`
